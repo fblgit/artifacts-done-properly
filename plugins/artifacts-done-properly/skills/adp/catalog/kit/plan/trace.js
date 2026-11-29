@@ -5,12 +5,12 @@
  *
  * What it is: the ingest of docs/plan-kits.md. Three parts, each usable alone:
  *   Kit.planTrace.prompt(w, h) -> the request sent with the image
- *   Kit.planTrace.build(payload, {w, h, H, levelId, underlayId, grid}) -> {ops, H, found: {dimensions, walls, labels}, notes: [text]}
- *       payload  {dimensions: [{mm, a: [x, y], b: [x, y]}], walls: [{a, b, t}], labels: [{text, p}]}; every coordinate is 0 to 1000 across the image (x of its width, y of its height),
+ *   Kit.planTrace.build(payload, {w, h, H, levelId, underlayId, grid}) -> {ops, H, found: {dimensions, walls, doors, windows, stairs, labels}, notes: [text]}
+ *       payload  {dimensions: [{mm, a: [x, y], b: [x, y]}], walls: [{a, b, t}], doors: [{p, w}], windows: [{p, w}], stairs: [{a, b, steps}], labels: [{text, p}]}; every coordinate is 0 to 1000 across the image (x of its width, y of its height),
  *                so it does not matter how the image was resized on the way. The payload is a model's answer: every field is checked and a bad entry is dropped, never trusted.
  *       Scale: the longest horizontal dimension gives mm per pixel across, the longest vertical one gives it down (so a photo taken at a slant is corrected on each axis); with only
  *       one, both axes use it; with none, the underlay's own H is kept and a note says to calibrate by hand. Walls near an axis are squared, ends closer than 120 mm are welded,
- *       ends land on the grid, thickness is clamped to 75 to 400 mm.
+ *       ends land on the grid, thickness is clamped to 75 to 400 mm. A door or window lands on the nearest wall within 400 mm, centred on its point; one with no wall near it is dropped.
  *   Kit.planTrace.run(c) -> Promise<found | null>   what the button does, for a surface tool context c: asks, builds, applies, reports on the status line
  *   Kit.planTrace.ask   async ({image: Blob, prompt}) -> payload. The default asks page-side Claude (the sample capability with images). Set it to plug another agent in.
  * The button is hidden from a viewer who cannot write. Where Claude cannot take images the status line says so and nothing changes.
@@ -19,9 +19,9 @@
  * @kind      component
  * @group     Plan kit
  * @status    new
- * @version   0.1.0
+ * @version   0.2.0
  * @updated   2026-11-30
- * @summary   A Trace button for a plan surface: Claude reads the photo under a level and returns dimensions, walls and room names, which become a calibrated, editable plan in one undoable step.
+ * @summary   A Trace button for a plan surface: Claude reads the photo under a level and returns dimensions, walls, doors, windows, stairs and room names, which become a calibrated, editable plan in one undoable step.
  * @tags      plan, floorplan, trace, photo, vision, claude, sample, ingest, calibrate, walls
  * @requires  kit.plan, kit.plan-surface, kit.plan-building
  * @files     none
@@ -29,12 +29,12 @@
  * @config    Kit.planTrace.ask | async ({image, prompt}) -> payload; default: the sample capability, declared as {sample: {images: true}}
  * @config    Kit.planTrace.build(payload, opts) | w, h (the photo's pixels), H (the underlay's, kept when no dimension is found), levelId, underlayId, grid (mm, default 50)
  * @globals   none
- * @db        note None of its own: it writes planUnderlays.H and planEls (walls, labels) through kit.plan.
+ * @db        note None of its own: it writes planUnderlays.H and planEls (walls, doors, windows, stairs, labels) through kit.plan.
  */
 (function () {
 'use strict';
 const Kit = window.Kit, P = Kit.plan;
-const MAX = { walls: 400, labels: 100, dimensions: 20 };
+const MAX = { walls: 400, labels: 100, dimensions: 20, doors: 100, windows: 100, stairs: 20 };
 const pt = v => Array.isArray(v) && v.length === 2 && v.every(n => Number.isFinite(n) && n >= -50 && n <= 1050) ? v : null;
 const list = (v, n) => Array.isArray(v) ? v.slice(0, n).filter(x => x && typeof x === 'object') : [];
 
@@ -43,13 +43,19 @@ const prompt = (w, h) => `This image (${w} x ${h} pixels) is a photo of an archi
 Reply with only one JSON object, no prose:
 {"dimensions": [{"mm": 10716, "a": [x, y], "b": [x, y]}],
  "walls": [{"a": [x, y], "b": [x, y], "t": 6}],
+ "doors": [{"p": [x, y], "w": 40}],
+ "windows": [{"p": [x, y], "w": 60}],
+ "stairs": [{"a": [x, y], "b": [x, y], "steps": 14}],
  "labels": [{"text": "LIVING", "p": [x, y]}]}
 
 Coordinates: x is 0 at the left edge and 1000 at the right edge of the image; y is 0 at the top and 1000 at the bottom. Use one decimal.
 - dimensions: each printed overall dimension. a and b are the two ends of its dimension line (where the ticks or arrows are); mm is the printed length in millimetres.
 - walls: every wall as the centreline of its double line, one straight segment per run between corners or junctions, a and b its two ends. Walls that meet share the same point. Run a wall straight through door and window openings. t is the wall's thickness in the same units as x.
+- doors: each door, p the middle of its opening on the wall line, w the width of the opening in the same units as x. A double door is one door with the full width.
+- windows: each window, p the middle of it on the wall line, w its width.
+- stairs: each flight, a and b two opposite corners of the rectangle its treads fill, steps the number of treads.
 - labels: each room name, p its centre.
-Leave out dimension lines, door swings, stairs, furniture, hatching, stamps, and anything showing through from the back of the sheet.`;
+Leave out dimension lines, furniture, hatching, stamps, and anything showing through from the back of the sheet.`;
 
 async function ask({ image, prompt }) {
   const sample = window.claude && window.claude.use ? await window.claude.use('sample') : null;
@@ -78,21 +84,36 @@ function build(payload, { w, h, H, levelId, underlayId, grid = 50 } = {}) {
 
   // walls: square the near-axis ones, weld close ends, put ends on the grid
   const ends = [], weld = q => { const hit = ends.find(e => P.geo.dist(e, q) < 120); if (hit) return hit; ends.push(q); return q; };
-  let walls = 0;
+  let walls = 0; const built = [];
   for (const x of list(p.walls, MAX.walls)) {
     const a0 = pt(x.a), b0 = pt(x.b); if (!a0 || !b0) continue;
     let a = world(a0), b = world(b0); const dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]);
     if (dy < Math.max(120, dx * 0.04)) a[1] = b[1] = (a[1] + b[1]) / 2; else if (dx < Math.max(120, dy * 0.04)) a[0] = b[0] = (a[0] + b[0]) / 2;
     a = weld(a.map(round)); b = weld(b.map(round)); if (P.geo.dist(a, b) < 200) continue;
     const t = Number.isFinite(x.t) && x.t > 0 ? Math.min(400, Math.max(75, Math.round(x.t / 1000 * w * mmPer / 25) * 25)) : 150;
-    ops.push({ op: 'add', data: { type: 'wall', levelId, geom: { kind: 'segment', a: a.slice(), b: b.slice() }, props: { thickness: t, from: 'trace' }, host: null, z: 0 } }); walls++;
+    const id = P.newId(); built.push({ id, a, b });
+    ops.push({ op: 'add', id, data: { type: 'wall', levelId, geom: { kind: 'segment', a: a.slice(), b: b.slice() }, props: { thickness: t, from: 'trace' }, host: null, z: 0 } }); walls++;
+  }
+  // doors and windows: each lands on the nearest wall within 400 mm, centred on the point given
+  const found = { doors: 0, windows: 0, stairs: 0 };
+  for (const [key, type, lo, hi, dflt] of [['doors', 'door', 600, 2400, 900], ['windows', 'window', 400, 4000, 1200]]) for (const x of list(p[key], MAX[key])) {
+    const q = pt(x.p); if (!q) continue;
+    const at = world(q), best = built.map(wl => ({ wl, h: P.geo.toSeg(at, wl.a, wl.b) })).sort((m, n) => m.h.d - n.h.d)[0]; if (!best || best.h.d > 400) continue;
+    const L = P.geo.dist(best.wl.a, best.wl.b), want = Number.isFinite(x.w) && x.w > 0 ? Math.round(x.w / 1000 * w * (sx || mmPer) / 50) * 50 : dflt, width = Math.min(Math.max(lo, Math.min(hi, want)), Math.floor((L - 100) / 50) * 50); if (width < 300) continue;
+    ops.push({ op: 'add', data: { type, levelId, geom: { kind: 'hosted', at: Math.round(Math.max(0, Math.min(L - width, best.h.t * L - width / 2)) / 10) * 10, width }, props: type === 'door' ? { swing: 0, from: 'trace' } : { from: 'trace' }, host: best.wl.id, z: 1 } }); found[key]++;
+  }
+  for (const x of list(p.stairs, MAX.stairs)) {
+    const a0 = pt(x.a), b0 = pt(x.b); if (!a0 || !b0) continue;
+    const a = world(a0).map(round), b = world(b0).map(round), sw = Math.abs(b[0] - a[0]), sh = Math.abs(b[1] - a[1]); if (Math.min(sw, sh) < 300) continue;
+    const steps = Number.isInteger(x.steps) && x.steps > 1 && x.steps < 60 ? x.steps : Math.max(2, Math.round(Math.max(sw, sh) / 250));
+    ops.push({ op: 'add', data: { type: 'stair', levelId, geom: { kind: 'polygon', pts: [a[0], a[1], b[0], a[1], b[0], b[1], a[0], b[1]], closed: true }, props: { steps, up: 0, from: 'trace' }, host: null, z: 1 } }); found.stairs++;
   }
   let labels = 0;
   for (const x of list(p.labels, MAX.labels)) {
     const q = pt(x.p), text = typeof x.text === 'string' ? x.text.trim().slice(0, 60) : ''; if (!q || !text) continue;
     ops.push({ op: 'add', data: { type: 'label', levelId, geom: { kind: 'point', p: world(q).map(round) }, props: { text, from: 'trace' }, host: null, z: 1 } }); labels++;
   }
-  return { ops, H, found: { dimensions: (hx ? 1 : 0) + (vy ? 1 : 0), walls, labels }, notes };
+  return { ops, H, found: { dimensions: (hx ? 1 : 0) + (vy ? 1 : 0), walls, ...found, labels }, notes };
 }
 
 let busy = false;
@@ -103,7 +124,7 @@ async function run(c) {
     const out = build(await Kit.planTrace.ask({ image: await c.image(u[1]), prompt: prompt(u[1].w, u[1].h) }), { w: u[1].w, h: u[1].h, H: u[1].H, levelId: c.levelId, underlayId: u[0] });
     if (!out.found.walls && !out.found.labels) { c.status('Nothing was traced: Claude found no walls in this photo.'); return null; }
     if (!await c.apply(out.ops)) return null;
-    c.fit(); c.status(`Traced ${out.found.walls} walls and ${out.found.labels} names from ${out.found.dimensions} printed dimensions. ${out.notes.join(' ')} Drag what is off; Undo removes the trace.`);
+    c.fit(); const f = out.found; c.status(`Traced ${f.walls} walls, ${f.doors} doors, ${f.windows} windows, ${f.stairs} stairs and ${f.labels} names from ${f.dimensions} printed dimensions. ${out.notes.join(' ')} Drag what is off; Undo removes the trace.`);
     return out.found;
   } catch (e) {
     c.status(e && e.code === 'not_granted' ? 'Tracing needs your permission to ask Claude.' : 'Not traced: ' + ((e && e.message) || (e && e.code) || 'the request failed') + '.'); return null;

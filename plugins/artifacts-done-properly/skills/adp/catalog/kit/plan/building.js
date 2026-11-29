@@ -1,44 +1,95 @@
 /* part:page.script.kit.plan-building */
 /**
  * Plan building types
- * What a building is made of, registered on a kit.plan and its surface: the wall type and the Wall tool. A wall is a centreline segment with a thickness in millimetres, drawn as a stroked line with square ends so corners close. Doors, windows and stairs join here later; the core never learns about them.
+ * What a building is made of, registered on a kit.plan and its surface: wall, door, window and stair, each with its tool. A wall is a centreline with a thickness; a door or a window sits on a wall and moves with it; a stair is a rectangle of treads with an arrow. Everything is in millimetres. The core never learns about any of them.
  *
- * What it is: registrations only. Kit.plan.type("wall") {geom: "segment", props: {thickness (default 150), height}}, and the tool "wall": click to start, click again for each
- * corner (every click is one wall and one undo step), Enter, double-click or Escape ends the chain. Ends snap to other ends, to the plan's axis and to the grid.
- * Kit.planBuilding.wall is the registered type, for a page that wants its defaults.
+ * What it is: registrations only.
+ *   wall    {geom: {kind: "segment", a, b}, props: {thickness (150), height}}; bounds: true, so room finders (kit.plan-areas) count it as an edge of a room
+ *   door    {geom: {kind: "hosted", at, width (900)}, host: <wall id>, props: {swing: 0 to 3}}; swing picks the hinge end and the side the leaf opens to
+ *   window  {geom: {kind: "hosted", at, width (1200)}, host: <wall id>}
+ *   stair   {geom: {kind: "polygon", pts: 4 corners, closed: true}, props: {steps, up: 0 | 1}}; treads run across the longer side, the arrow points up the flight
+ * Tools: Wall (W): click to start, click again for each corner, Enter or double-click ends. Door (D) and Window (N): click a wall to place one centred on the click; with Door, click a door to
+ * turn its swing. Stair (S): click two opposite corners. Drag any of them with Select; a door or window slides along its wall.
+ * Kit.planBuilding holds the registered types {wall, door, window, stair}, and opening(host, at, width) -> the [a, b] of a hosted span.
  *
  * @id        kit.plan-building
  * @kind      component
  * @group     Plan kit
  * @status    new
- * @version   0.1.0
+ * @version   0.2.0
  * @updated   2026-11-30
- * @summary   The wall element type and the Wall tool for a plan: centreline segments with a thickness in millimetres, drawn chained and snapped.
- * @tags      plan, floorplan, wall, building, tool, element type
+ * @summary   Wall, door, window and stair for a plan, each with its tool: walls chained and snapped, doors and windows hosted on a wall with a swing, stairs as treads with an arrow.
+ * @tags      plan, floorplan, wall, door, window, stair, building, tool, element type
  * @requires  kit.plan, kit.plan-surface
- * @files     none
- * @provides  Kit.planBuilding.wall
- * @config    wall | {type: "wall", geom: {kind: "segment", a, b}, props: {thickness, height}}; the tool is on the surface's bar as "wall" (key W)
+ * @files     kit/plan/building.css
+ * @provides  Kit.planBuilding.wall, Kit.planBuilding.door, Kit.planBuilding.window, Kit.planBuilding.stair, Kit.planBuilding.opening
+ * @config    wall | {type: "wall", geom: {kind: "segment", a, b}, props: {thickness, height}}; tool "wall" (key W)
+ * @config    door, window | {type, geom: {kind: "hosted", at, width}, host, props: {swing}}; tools "door" (D) and "window" (N)
+ * @config    stair | {type: "stair", geom: {kind: "polygon", pts, closed: true}, props: {steps, up}}; tool "stair" (S)
+ * @tokens    --ink --ink-2 --sunk --bg
  * @globals   none
- * @db        note None of its own: walls are planEls docs written through kit.plan.
+ * @db        note None of its own: its elements are planEls docs written through kit.plan.
+ * @changed   Doors, windows and stairs join the wall.
  */
 (function () {
 'use strict';
-const Kit = window.Kit, P = Kit.plan;
-const thick = el => (el.props || {}).thickness || 150;
-const line = (svg, a, b, w, cls) => svg('line', { class: cls, x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: 'currentColor', 'stroke-width': w, 'stroke-linecap': 'square' });
+const Kit = window.Kit, P = Kit.plan, G = P.geo;
+const thick = el => (el && el.props && el.props.thickness) || 150;
+const line = (svg, a, b, w, cls) => svg('line', { class: cls, x1: a[0], y1: a[1], x2: b[0], y2: b[1], 'stroke-width': w, 'stroke-linecap': 'square' });
+const thin = (svg, a, b) => svg('line', { class: 'kit-pb-thin', x1: a[0], y1: a[1], x2: b[0], y2: b[1], 'vector-effect': 'non-scaling-stroke' });
+const add = (p, v, k) => [p[0] + v[0] * k, p[1] + v[1] * k];
+const frame = s => { const w = G.dist(s[0], s[1]) || 1, u = [(s[1][0] - s[0][0]) / w, (s[1][1] - s[0][1]) / w]; return { w, u, n: [-u[1], u[0]] }; };
+const opening = (host, at, width) => { const f = frame([host.geom.a, host.geom.b]); return [add(host.geom.a, f.u, at), add(host.geom.a, f.u, at + width)]; };
+// the hole an opening cuts in its wall
+const gap = (d, s, f) => { const t = thick(d.host) / 2 + 12; return d.svg('polygon', { class: 'kit-pb-gap', points: [add(s[0], f.n, t), add(s[1], f.n, t), add(s[1], f.n, -t), add(s[0], f.n, -t)].flat().join(' ') }); };
 
 const wall = P.type({
-  name: 'wall', v: 1, label: 'Wall', geom: 'segment',
+  name: 'wall', v: 1, label: 'Wall', geom: 'segment', bounds: true,
   props: { thickness: { type: 'length', default: 150 }, height: { type: 'length', default: null } },
   draw2d: (el, d) => line(d.svg, el.geom.a, el.geom.b, thick(el), 'kit-pb-wall')
+});
+
+const door = P.type({
+  name: 'door', v: 1, label: 'Door', geom: 'hosted', props: { swing: { type: 'integer', default: 0 } },
+  draw2d(el, d) {
+    const s = d.seg; if (!s) return null;
+    const f = frame(s), sw = (el.props && el.props.swing) || 0, hinge = s[sw & 1], other = s[1 - (sw & 1)], tip = add(hinge, f.n, (sw & 2 ? -1 : 1) * f.w);
+    const cw = (tip[0] - hinge[0]) * (other[1] - hinge[1]) - (tip[1] - hinge[1]) * (other[0] - hinge[0]) > 0 ? 1 : 0;
+    return d.svg('g', { class: 'kit-pb-door' }, [gap(d, s, f), thin(d.svg, hinge, tip),
+      d.svg('path', { class: 'kit-pb-thin kit-pb-arc', d: `M${tip[0]} ${tip[1]} A${f.w} ${f.w} 0 0 ${cw} ${other[0]} ${other[1]}`, 'vector-effect': 'non-scaling-stroke' })]);
+  }
+});
+
+const windowT = P.type({
+  name: 'window', v: 1, label: 'Window', geom: 'hosted', props: {},
+  draw2d(el, d) {
+    const s = d.seg; if (!s) return null;
+    const f = frame(s), t = thick(d.host) / 2;
+    return d.svg('g', { class: 'kit-pb-window' }, [gap(d, s, f), thin(d.svg, add(s[0], f.n, t), add(s[1], f.n, t)), thin(d.svg, add(s[0], f.n, -t), add(s[1], f.n, -t)), thin(d.svg, s[0], s[1]),
+      thin(d.svg, add(s[0], f.n, t), add(s[0], f.n, -t)), thin(d.svg, add(s[1], f.n, t), add(s[1], f.n, -t))]);
+  }
+});
+
+const stair = P.type({
+  name: 'stair', v: 1, label: 'Stair', geom: 'polygon', props: { steps: { type: 'integer', default: 12 }, up: { type: 'integer', default: 0 } },
+  draw2d(el, d) {
+    const q = el.geom.pts; if (q.length !== 8) return null;
+    let c = [[q[0], q[1]], [q[2], q[3]], [q[4], q[5]], [q[6], q[7]]];
+    if (G.dist(c[0], c[1]) < G.dist(c[1], c[2])) c = [c[1], c[2], c[3], c[0]];      // c0 to c1 is the flight
+    const n = Math.max(2, Math.min(60, (el.props && el.props.steps) || 12)), f = frame([c[0], c[1]]), side = [c[3][0] - c[0][0], c[3][1] - c[0][1]], kids = [d.svg('polygon', { class: 'kit-pb-stair', points: q.join(' '), 'vector-effect': 'non-scaling-stroke' })];
+    for (let i = 1; i < n; i++) { const p = add(c[0], f.u, f.w * i / n); kids.push(thin(d.svg, p, [p[0] + side[0], p[1] + side[1]])); }
+    let a = [c[0][0] + side[0] / 2, c[0][1] + side[1] / 2], b = add(a, f.u, f.w); if (el.props && el.props.up) [a, b] = [b, a];
+    const dir = frame([a, b]), tip = add(b, dir.u, -f.w / n / 2), h = Math.min(f.w / n, 300);
+    kids.push(thin(d.svg, add(a, dir.u, f.w / n / 2), tip), thin(d.svg, tip, add(add(tip, dir.u, -h), dir.n, h / 2)), thin(d.svg, tip, add(add(tip, dir.u, -h), dir.n, -h / 2)));
+    return d.svg('g', null, kids);
+  }
 });
 
 Kit.planSurface.tool({
   name: 'wall', label: 'Wall', key: 'W', writes: true, hint: 'Click to start a wall, click again for each corner. Enter or double-click ends.',
   down(e, c) {
     const s = c.s, p = c.snap(c.world(e), { from: s.from });
-    if (s.from && P.geo.dist(s.from, p) > 1) c.apply([{ op: 'add', data: { type: 'wall', levelId: c.levelId, geom: { kind: 'segment', a: s.from, b: p }, props: { thickness: wall.props.thickness.default }, host: null, z: 0 } }]);
+    if (s.from && G.dist(s.from, p) > 1) c.apply([{ op: 'add', data: { type: 'wall', levelId: c.levelId, geom: { kind: 'segment', a: s.from, b: p }, props: { thickness: wall.props.thickness.default }, host: null, z: 0 } }]);
     s.from = p;
   },
   move(e, c) { const s = c.s; if (s.from) { const n = line(c.svg, s.from, c.snap(c.world(e), { from: s.from }), wall.props.thickness.default, 'kit-pb-wall'); n.setAttribute('opacity', '0.45'); c.preview(n); } },
@@ -46,6 +97,45 @@ Kit.planSurface.tool({
   cancel(c) { c.preview(null); }
 });
 
-Kit.planBuilding = { wall };
+// Door and Window: one tool shape. A click on a wall places one centred there; a click on a door turns its swing.
+function openingTool(type, label, key, width) {
+  const spot = (e, c) => {
+    const p = c.world(e), id = c.hit(p), b = id && c.plan.els.get(id);
+    if (!b || !P.typeOf(b.type) || !P.typeOf(b.type).bounds) return { id, b };
+    const L = G.dist(b.geom.a, b.geom.b), w = Math.min(width, Math.floor((L - 100) / 50) * 50); if (w < 300) return { short: true };
+    return { host: id, hb: b, w, at: Math.round(Math.max(0, Math.min(L - w, G.toSeg(p, b.geom.a, b.geom.b).t * L - w / 2)) / 10) * 10 };
+  };
+  Kit.planSurface.tool({
+    name: type.name, label, key, writes: true, hint: `Click a wall to put a ${type.name} there.` + (type === door ? ' Click a door to turn its swing.' : ''),
+    down(e, c) {
+      const s = spot(e, c);
+      if (s.host) c.apply([{ op: 'add', data: { type: type.name, levelId: c.levelId, geom: { kind: 'hosted', at: s.at, width: s.w }, props: type === door ? { swing: 0 } : {}, host: s.host, z: 1 } }]);
+      else if (s.b && s.b.type === 'door' && type === door) c.apply([{ op: 'update', id: s.id, patch: { props: { swing: (((s.b.props || {}).swing || 0) + 1) % 4 } } }]);
+      else c.status(s.short ? 'That wall is too short for it.' : `Click on a wall to place a ${type.name}.`);
+    },
+    move(e, c) {
+      const s = spot(e, c); if (!s.host) return c.preview(null);
+      const n = type.draw2d({ props: {} }, { svg: c.svg, px: c.px, seg: opening(s.hb, s.at, s.w), host: s.hb }); n.setAttribute('opacity', '0.6'); c.preview(n);
+    },
+    cancel(c) { c.preview(null); }
+  });
+}
+openingTool(door, 'Door', 'D', 900);
+openingTool(windowT, 'Window', 'N', 1200);
+
+Kit.planSurface.tool({
+  name: 'stair', label: 'Stair', key: 'S', writes: true, hint: 'Click two opposite corners of the stair.',
+  rect: (a, b) => [a[0], a[1], b[0], a[1], b[0], b[1], a[0], b[1]],
+  down(e, c) {
+    const s = c.s, p = c.snap(c.world(e)); if (!s.from) { s.from = p; return; }
+    const w = Math.abs(p[0] - s.from[0]), h = Math.abs(p[1] - s.from[1]); c.s = {}; c.preview(null);
+    if (Math.min(w, h) < 300) return c.status('Too small for a stair.');
+    c.apply([{ op: 'add', data: { type: 'stair', levelId: c.levelId, geom: { kind: 'polygon', pts: this.rect(s.from, p), closed: true }, props: { steps: Math.max(2, Math.round(Math.max(w, h) / 250)), up: 0 }, host: null, z: 1 } }]);
+  },
+  move(e, c) { const s = c.s; if (s.from) c.preview(c.svg('polygon', { class: 'kit-pb-stair', opacity: 0.6, points: this.rect(s.from, c.snap(c.world(e))).join(' '), 'vector-effect': 'non-scaling-stroke' })); },
+  cancel(c) { c.preview(null); }
+});
+
+Kit.planBuilding = { wall, door, window: windowT, stair, opening };
 })();
 /* /part:page.script.kit.plan-building */

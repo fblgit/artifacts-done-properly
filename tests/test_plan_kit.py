@@ -1,4 +1,4 @@
-"""kit.plan in node with a stand-in db: the write path, the checks, undo, snapshot docs and the geometry; kit.plan-trace's build (docs/plan-kits.md).
+"""kit.plan in node with a stand-in db: the write path, the checks, undo, snapshot docs and the geometry; kit.plan-trace's build; kit.plan-areas' rooms (docs/plan-kits.md).
 Skipped when node is not on PATH."""
 import os
 import shutil
@@ -7,6 +7,7 @@ import unittest
 
 PLAN_JS = os.path.join(os.path.dirname(__file__), '..', 'plugins', 'artifacts-done-properly', 'skills', 'adp', 'catalog', 'kit', 'plan', 'plan.js')
 TRACE_JS = os.path.join(os.path.dirname(PLAN_JS), 'trace.js')
+AREAS_JS = os.path.join(os.path.dirname(PLAN_JS), 'areas.js')
 
 HARNESS = r"""
 const assert = require('assert'); global.window = {}; require(process.argv[1]); const P = window.Kit.plan;
@@ -47,16 +48,26 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   assert.equal(P.parseLen('10716'), 10716); assert.equal(P.parseLen('10.716 m'), 10716); assert.equal(Math.round(P.parseLen("35'-2\"")), 10719); assert.equal(P.parseLen('long'), null);
   assert.equal(P.fmt(19432, 'm'), '19.43 m'); assert.equal(P.fmt(10716, 'ft-in'), "35'-2\""); assert.equal(P.fmtArea(12e6, 'm'), '12 m²');
   // a model's answer, coordinates 0 to 1000 across a 1000 x 2000 px photo: 500 px = 10000 mm across, 1000 px = 20000 mm down
-  window.Kit.planSurface = {tool() {}}; require(process.argv[2]);
+  window.Kit.planSurface = {tool() {}, layer() {}}; require(process.argv[2]); require(process.argv[3]);
   const t = window.Kit.planTrace.build({dimensions: [{mm: 10000, a: [100, 50], b: [600, 52]}, {mm: 20000, a: [900, 100], b: [901, 600]}, {mm: -1, a: [0, 0], b: [9, 9]}],
-    walls: [{a: [100, 100], b: [600, 101], t: 8}, {a: [601, 100.5], b: [600, 600]}, {a: [1, 2]}, {a: [100, 100], b: [100.2, 100.1]}], labels: [{text: ' LIVING ', p: [350, 350]}, {text: 7, p: [1, 1]}]},
+    walls: [{a: [100, 100], b: [600, 101], t: 8}, {a: [601, 100.5], b: [600, 600]}, {a: [1, 2]}, {a: [100, 100], b: [100.2, 100.1]}],
+    doors: [{p: [350, 102], w: 45}, {p: [300, 400], w: 45}], windows: [{p: [601, 350]}], stairs: [{a: [200, 200], b: [300, 400], steps: 14}], labels: [{text: ' LIVING ', p: [350, 350]}, {text: 7, p: [1, 1]}]},
     {w: 1000, h: 2000, H: [10, 0, 0, 0, 10, 0, 0, 0, 1], levelId: 'l0', underlayId: 'u1'});
-  assert.deepEqual(t.found, {dimensions: 2, walls: 2, labels: 1}); assert.deepEqual(t.H, [20, 0, -2000, 0, 20, -4000, 0, 0, 1]);
-  const [u, w1, w2, lb] = t.ops; assert.equal(u.in, 'underlays');
+  assert.deepEqual(t.found, {dimensions: 2, walls: 2, doors: 1, windows: 1, stairs: 1, labels: 1});      // the door with no wall near it is dropped assert.deepEqual(t.H, [20, 0, -2000, 0, 20, -4000, 0, 0, 1]);
+  const [u, w1, w2, dr, wn, st, lb] = t.ops;
+  assert.deepEqual([dr.data.host, dr.data.geom], [w1.id, {kind: 'hosted', at: 4550, width: 900}]); assert.deepEqual([wn.data.host, wn.data.geom], [w2.id, {kind: 'hosted', at: 9400, width: 1200}]);
+  assert.deepEqual([st.data.geom.pts, st.data.props.steps], [[2000, 4000, 4000, 4000, 4000, 12000, 2000, 12000], 14]); assert.equal(u.in, 'underlays');
   assert.deepEqual(w1.data.geom, {kind: 'segment', a: [0, 0], b: [10000, 0]}); assert.equal(w1.data.props.thickness, 150);   // squared, on the grid, t 8 px = 160 mm
   assert.deepEqual(w2.data.geom, {kind: 'segment', a: [10000, 0], b: [10000, 20000]});                                        // its end welded to the first wall's
   assert.deepEqual([lb.data.props.text, lb.data.geom.p], ['LIVING', [5000, 10000]]);
   assert.equal(window.Kit.planTrace.build({walls: 'x'}, {w: 9, h: 9, H: [10, 0, 0, 0, 10, 0, 0, 0, 1]}).notes.length, 1);
+  // rooms: a 10 x 6 m box of 200 mm walls, split at x = 4 m by a wall that overshoots; a label in the left room
+  const rp = await P.open({col, planId: 'p2'}), W = (a, b) => ({op: 'add', data: {type: 'wall', levelId: 'g', geom: {kind: 'segment', a, b}, props: {thickness: 200}}});
+  P.type({name: 'wall', geom: 'segment', bounds: true});
+  await rp.apply([{op: 'add', in: 'levels', id: 'g', data: {name: 'G'}}, W([0, 0], [10000, 0]), W([10000, 0], [10000, 6000]), W([10000, 6000], [0, 6000]), W([0, 6000], [0, 0]), W([4000, -500], [4000, 6000]),
+    {op: 'add', data: {type: 'label', levelId: 'g', geom: {kind: 'point', p: [2000, 3000]}, props: {text: 'KITCHEN'}}}]);
+  const rs = window.Kit.planAreas.rooms(rp, 'g');
+  assert.deepEqual(rs.map(r => [r.name, r.gross / 1e6]), [['KITCHEN', 24], ['', 36]]); assert.equal(rs[0].area / 1e6, 24 - 20 * 0.1);      // 20 m of outline, half of 200 mm lost along it
   console.log('ok');
 })().catch(e => { console.error(e); process.exit(1); });
 """
@@ -65,7 +76,7 @@ const tick = () => new Promise(r => setTimeout(r, 5));
 @unittest.skipUnless(shutil.which('node'), 'node is not on PATH')
 class PlanKit(unittest.TestCase):
     def test_model(self):
-        r = subprocess.run(['node', '-e', HARNESS, os.path.abspath(PLAN_JS), os.path.abspath(TRACE_JS)], capture_output=True, text=True, encoding='utf-8')
+        r = subprocess.run(['node', '-e', HARNESS, os.path.abspath(PLAN_JS), os.path.abspath(TRACE_JS), os.path.abspath(AREAS_JS)], capture_output=True, text=True, encoding='utf-8')
         self.assertEqual(r.stdout.strip(), 'ok', r.stderr)
 
 

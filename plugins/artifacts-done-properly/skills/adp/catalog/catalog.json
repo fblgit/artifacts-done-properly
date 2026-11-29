@@ -2,7 +2,7 @@
  "schema": "kit-catalog/2",
  "url": "https://claude.ai/artifact/78c81bkKeRVaSUxXPVcVLX",
  "ver": "",
- "built": "2026-11-29T17:12:46Z",
+ "built": "2026-11-29T18:09:38Z",
  "entries": [
   {
    "id": "runtime.adp",
@@ -3986,18 +3986,22 @@
    "hash": "b8341400f6b0"
   },
   {
-   "id": "kit.plan-building",
+   "id": "kit.plan-areas",
    "kind": "component",
    "group": "Plan kit",
-   "name": "Plan building types",
-   "summary": "The wall element type and the Wall tool for a plan: centreline segments with a thickness in millimetres, drawn chained and snapped.",
+   "name": "Plan rooms and areas",
+   "summary": "The rooms of a plan found from its walls, with each room's area in m² and sq ft, wall lengths on the drawing, and a table of rooms and totals per level; all derived, nothing stored.",
    "tags": [
     "plan",
     "floorplan",
-    "wall",
-    "building",
-    "tool",
-    "element type"
+    "rooms",
+    "area",
+    "square metres",
+    "square feet",
+    "measurements",
+    "lengths",
+    "table",
+    "derived"
    ],
    "status": "new",
    "version": "0.1.0",
@@ -4007,18 +4011,73 @@
    ],
    "globals": [],
    "provides": [
-    "Kit.planBuilding.wall"
+    "Kit.planAreas.rooms",
+    "Kit.planAreas.mount"
+   ],
+   "main": "kit/plan/areas.js",
+   "files": [
+    {
+     "path": "kit/plan/areas.js",
+     "role": "script",
+     "sha256": "7e990d4526469f2463eb8c560b39044b0cda738c5bb66c10cff3346da942b5a4",
+     "bytes": 9864
+    },
+    {
+     "path": "kit/plan/areas.css",
+     "role": "style",
+     "sha256": "343257388a8c623dedf45f136e464f71322d2766241d0835125627f1932300c5",
+     "bytes": 1224
+    }
+   ],
+   "hash": "54b3dcf8d0fa"
+  },
+  {
+   "id": "kit.plan-building",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan building types",
+   "summary": "Wall, door, window and stair for a plan, each with its tool: walls chained and snapped, doors and windows hosted on a wall with a swing, stairs as treads with an arrow.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "wall",
+    "door",
+    "window",
+    "stair",
+    "building",
+    "tool",
+    "element type"
+   ],
+   "status": "new",
+   "version": "0.2.0",
+   "requires": [
+    "kit.plan",
+    "kit.plan-surface"
+   ],
+   "globals": [],
+   "provides": [
+    "Kit.planBuilding.wall",
+    "Kit.planBuilding.door",
+    "Kit.planBuilding.window",
+    "Kit.planBuilding.stair",
+    "Kit.planBuilding.opening"
    ],
    "main": "kit/plan/building.js",
    "files": [
     {
      "path": "kit/plan/building.js",
      "role": "script",
-     "sha256": "b87db76b09db21f2862ddaaaa3924c0eb7a52b052e95ba89ac6bd1d61f1e1bf4",
-     "bytes": 2932
+     "sha256": "19df91d74d875553cae7bf177c72a28ad62575369a60d337a3a98515596dce81",
+     "bytes": 10068
+    },
+    {
+     "path": "kit/plan/building.css",
+     "role": "style",
+     "sha256": "1c5ea2fdca7135b1d92ba4a20fcf203d1108ba793d2385f924835610a9b88a62",
+     "bytes": 575
     }
    ],
-   "hash": "de0bd998fb9a"
+   "hash": "035379f392cc"
   },
   {
    "id": "kit.plan",
@@ -4085,7 +4144,7 @@
     "tools"
    ],
    "status": "new",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "requires": [
     "kit.plan"
    ],
@@ -4093,6 +4152,8 @@
    "provides": [
     "Kit.planSurface.tool",
     "Kit.planSurface.tools",
+    "Kit.planSurface.layer",
+    "Kit.planSurface.layers",
     "Kit.planSurface.mount"
    ],
    "main": "kit/plan/surface.js",
@@ -4100,24 +4161,24 @@
     {
      "path": "kit/plan/surface.js",
      "role": "script",
-     "sha256": "28dfc42d6e4768bb03c3889567fb4763ba6d7dcd37f3dc80b84f590c326d6c25",
-     "bytes": 24782
+     "sha256": "b167c1642bffe226f2023e48b7ad89caa81f594f02f2742f9332c6fb0ec6d885",
+     "bytes": 27436
     },
     {
      "path": "kit/plan/surface.css",
      "role": "style",
-     "sha256": "1f00b8d2276b8888231aa042de076c82f2ce9bf148c5c7453e4a2a72cd5f6a87",
-     "bytes": 3379
+     "sha256": "9b69479268204f8e901ba6e2deba27666b6a6a5fbf5acc9444f70edbeb84b4f4",
+     "bytes": 3420
     }
    ],
-   "hash": "cb7d6493367b"
+   "hash": "69334cba89eb"
   },
   {
    "id": "kit.plan-trace",
    "kind": "component",
    "group": "Plan kit",
    "name": "Plan trace",
-   "summary": "A Trace button for a plan surface: Claude reads the photo under a level and returns dimensions, walls and room names, which become a calibrated, editable plan in one undoable step.",
+   "summary": "A Trace button for a plan surface: Claude reads the photo under a level and returns dimensions, walls, doors, windows, stairs and room names, which become a calibrated, editable plan in one undoable step.",
    "tags": [
     "plan",
     "floorplan",
@@ -4131,7 +4192,7 @@
     "walls"
    ],
    "status": "new",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "requires": [
     "kit.plan",
     "kit.plan-surface",
@@ -4149,11 +4210,11 @@
     {
      "path": "kit/plan/trace.js",
      "role": "script",
-     "sha256": "95527c2cb6b8ba79be0cb6892761bd78c04c57ad935a8b6cc864714f6c481d66",
-     "bytes": 9193
+     "sha256": "3b658c5bc47b87a31c264eb9dc04796577aabc07579b321c6a39c9da96296b11",
+     "bytes": 11788
     }
    ],
-   "hash": "fe646b0116be"
+   "hash": "df73c8ce3ba3"
   },
   {
    "id": "kit.record-dialog",

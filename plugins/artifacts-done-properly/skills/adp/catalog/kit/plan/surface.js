@@ -13,13 +13,16 @@
  *           also image(underlayBody) -> Promise<Blob> (the photo itself) and fit()
  *       down may return "pan" to hand the drag to the surface. writes: true hides the tool from a viewer who cannot write.
  *       A tool with run(c) is an action: its button calls run and the current tool stays (kit.plan-trace's Trace is one).
+ *   Kit.planSurface.layer({name, label, on, draw(c)}) -> the layer, frozen: something drawn over the elements from the plan as it is now (room areas, wall lengths). draw returns an SVG node
+ *       or null and is called on every repaint; each layer gets a toggle on the bar, on unless on: false. The bar also has the units of the plan (m, mm, ft-in), kept in the plan doc.
  *   It registers one element type of its own, "label": {geom: {kind: "point", p}, props: {text, size (mm, default 300)}}, a name written on the plan.
  *   Kit.planSurface.mount(box, {plan, levelId, tools, assets, assetUrl, grid}) -> {setLevel(id), setTool(name), fit(), destroy()}
  *       tools     the names on the bar, in order (default: every registered tool)
  *       assets    the assets capability, or null: without it the Add photo button is not shown
  *       assetUrl  (id) -> url of an underlay's asset (default "/_blob/" + id);  grid  the snap step in mm (default 50)
  *   An underlay shows the asset named in its doc, or src: the relative path of an image published with the page. The foot counts the docs kit.plan left out, with their codes.
- *   A type's draw2d(el, d) gets d {svg, px, seg ([a, b] of a segment or hosted element), selected}.
+ *   A type's draw2d(el, d) gets d {svg, px, seg ([a, b] of a segment or hosted element), selected, host (the body of the element it sits on, or null)}.
+ *   Deleting an element also deletes what sits on it; dragging a hosted element slides it along its host.
  *   Keyboard: the tools' own keys, Escape cancels, Enter ends a chain, Delete removes the selection, Cmd or Ctrl Z undoes (with Shift: redoes), + and - zoom, 0 fits.
  *   Pointer: wheel zooms at the cursor; drag with the middle button, with Space held, or on empty space with Select, pans.
  *
@@ -27,15 +30,16 @@
  * @kind      component
  * @group     Plan kit
  * @status    new
- * @version   0.1.0
+ * @version   0.2.0
  * @updated   2026-11-30
  * @summary   A pan and zoom drawing surface in millimetres over a photo underlay, with snapping, selection, undo and a registry of tools; Select, Calibrate and Measure built in.
  * @tags      plan, floorplan, surface, svg, zoom, pan, snap, underlay, calibrate, measure, tools
  * @requires  kit.plan
  * @files     kit/plan/surface.css
- * @provides  Kit.planSurface.tool, Kit.planSurface.tools, Kit.planSurface.mount
+ * @provides  Kit.planSurface.tool, Kit.planSurface.tools, Kit.planSurface.layer, Kit.planSurface.layers, Kit.planSurface.mount
  * @config    Kit.planSurface.mount(box, opts) | plan (from Kit.plan.open), levelId, tools [names], assets (the capability or null), assetUrl(id), grid (mm); returns {setLevel, setTool, fit, destroy}
  * @config    Kit.planSurface.tool(def) | name, label, key, writes, hint, down, move, up, done, cancel (each gets (e, c)), or run(c) for an action
+ * @config    Kit.planSurface.layer(def) | name, label, on (default true), draw(c) -> SVG node or null
  * @config    markup | div.kit-ps > div.kit-ps-bar + div.kit-ps-stage (div.kit-ps-under + svg.kit-ps-svg) + div.kit-ps-foot; give .kit-ps a height (--kit-ps-h, default 620px)
  * @tokens    --bg --panel --sunk --ink --ink-2 --rule --accent --danger --f-ui --f-mono --kit-ps-h?
  * @globals   none
@@ -48,17 +52,19 @@ const Kit = window.Kit = window.Kit || { version: '0.1.0' };
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs, kids) => { const n = document.createElementNS(NS, tag); for (const k in attrs) if (attrs[k] != null) n.setAttribute(k, attrs[k]); if (kids) n.append(...kids); return n; };
 const el = (tag, cls, txt, attrs) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
-const tools = new Map();
+const tools = new Map(), layers = new Map();
+const layer = def => { if (!def || !def.name || typeof def.draw !== 'function') throw new TypeError('Kit.planSurface.layer needs a name and draw(c)'); const l = Object.freeze({ label: def.name, on: true, ...def }); layers.set(l.name, l); return l; };
 const tool = def => { if (!def || !def.name) throw new TypeError('Kit.planSurface.tool needs a name'); const t = Object.freeze({ label: def.name, ...def }); tools.set(t.name, t); return t; };
 const shift = (g, dx, dy) => g.kind === 'segment' ? { a: [g.a[0] + dx, g.a[1] + dy], b: [g.b[0] + dx, g.b[1] + dy] }
   : g.kind === 'point' ? { p: [g.p[0] + dx, g.p[1] + dy] } : g.kind === 'polygon' ? { pts: g.pts.map((n, i) => n + (i % 2 ? dy : dx)) } : null;
 
 function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id => '/_blob/' + id, grid = 50 } = {}) {
   const P = Kit.plan, G = P.geo, view = { k: 0.04, x: 40, y: 40 }, sel = new Set(), imgs = new Map();
+  const hidden = new Set([...layers.values()].filter(l => !l.on).map(l => l.name));      // the layers this mount has switched off
   let level = levelId || null, cur = null, ghost = null, pan = null, space = false, raf = 0, asking = null, fitted = false;
   const root = el('div', 'kit-ps', null, { tabindex: '0' }), bar = el('div', 'kit-ps-bar', null, { role: 'toolbar', 'aria-label': 'Plan tools' });
   const stage = el('div', 'kit-ps-stage'), under = el('div', 'kit-ps-under'), foot = el('div', 'kit-ps-foot');
-  const gEls = svg('g'), gSel = svg('g'), gPre = svg('g'), world = svg('g', null, [gEls, gSel, gPre]), sv = svg('svg', { class: 'kit-ps-svg', role: 'img', 'aria-label': 'Plan' }, [world]);
+  const gEls = svg('g'), gLay = svg('g', { class: 'kit-ps-layers' }), gSel = svg('g'), gPre = svg('g'), world = svg('g', null, [gEls, gLay, gSel, gPre]), sv = svg('svg', { class: 'kit-ps-svg', role: 'img', 'aria-label': 'Plan' }, [world]);
   const statusEl = el('span', 'kit-ps-status'), bad = el('span', 'kit-ps-bad'), where = el('span', 'kit-ps-where'), askBox = el('form', 'kit-ps-ask'), empty = el('div', 'kit-ps-empty');
   stage.append(under, sv, empty); foot.append(statusEl, askBox, bad, where); root.append(bar, stage, foot); box.append(root);
 
@@ -135,13 +141,14 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
     world.setAttribute('transform', `translate(${view.x} ${view.y}) scale(${view.k})`);
     const marks = [], els = [];
     for (const [id] of plan.list('els', level)) {
-      const b = bodyOf(id), t = P.typeOf(b.type), s = segOf(b), d = { svg, px, seg: s, selected: sel.has(id) };
+      const b = bodyOf(id), t = P.typeOf(b.type), s = segOf(b), d = { svg, px, seg: s, selected: sel.has(id), host: b.host ? bodyOf(b.host) : null };
       const node = (t && t.draw2d && t.draw2d(b, d)) || placeholder(b, s); node.dataset.id = id; els.push(node);
       if (!sel.has(id)) continue;
       const hl = placeholder(b, s); hl.setAttribute('class', 'kit-ps-hl'); marks.push(hl);
       if (b.geom.kind === 'segment') for (const q of s) marks.push(svg('circle', { class: 'kit-ps-handle', cx: q[0], cy: q[1], r: px(5), 'vector-effect': 'non-scaling-stroke' }));
     }
     gEls.replaceChildren(...els); gSel.replaceChildren(...marks);
+    gLay.replaceChildren(...[...layers.values()].filter(l => !hidden.has(l.name)).map(l => { try { return l.draw(c); } catch (e) { return null; } }).filter(Boolean));
     const seen = new Set();
     for (const [id, u] of plan.list('underlays', level)) {
       const src = u.asset ? assetUrl(u.asset) : /^[\w.\-/]+$/.test(u.src || '') && !u.src.includes('//') ? u.src : null, h = u.H;
@@ -179,7 +186,7 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
   const btn = (label, title, fn, attrs) => { const b = el('button', 'kit-ps-btn', label, { type: 'button', title, ...attrs }); b.onclick = () => { fn(); root.focus(); }; return b; };
   let barKey = '';
   function paintBar() {
-    const can = plan.canWrite(), lv = plan.list('levels'), u = underlay(), key = JSON.stringify([shown().map(t => t.name), cur && cur.name, lv.map(x => [x[0], x[1].name]), level, can, !!assets, u && u[0], !!plan.doc]);
+    const can = plan.canWrite(), lv = plan.list('levels'), u = underlay(), key = JSON.stringify([[...layers.keys()], [...hidden], display(), shown().map(t => t.name), cur && cur.name, lv.map(x => [x[0], x[1].name]), level, can, !!assets, u && u[0], !!plan.doc]);
     empty.hidden = !!plan.doc; if (key === barKey) return; barKey = key;
     if (!plan.doc) {
       empty.replaceChildren(el('p', null, can ? 'No plan here yet.' : 'No plan here yet, and you cannot start one.'));
@@ -190,6 +197,9 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
     const pick = el('select', 'kit-ps-level', null, { 'aria-label': 'Level' });
     for (const [id, l] of lv) { const o = el('option', null, l.name || id); o.value = id; o.selected = id === level; pick.append(o); }
     pick.onchange = () => setLevel(pick.value);
+    const units = el('select', 'kit-ps-level', null, { 'aria-label': 'Units' });
+    for (const [v, t] of [['m', 'm, m²'], ['mm', 'mm, m²'], ['ft-in', 'ft-in, sq ft']]) { const o = el('option', null, t); o.value = v; o.selected = v === display(); units.append(o); }
+    units.disabled = !can; units.onchange = () => apply([{ op: 'update', in: 'plans', id: plan.id, patch: { display: units.value } }]);
     const group = (...kids) => { const g = el('div', 'kit-ps-group'); g.append(...kids.filter(Boolean)); return g; };
     const file = el('input', null, null, { type: 'file', accept: 'image/*', hidden: '' }); file.onchange = () => file.files[0] && addPhoto(file.files[0]);
     const fade = el('input', 'kit-ps-fade', null, { type: 'range', min: '0', max: '1', step: '0.05', 'aria-label': 'Photo opacity' });
@@ -198,6 +208,7 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
       group(...shown().map(t => btn(t.label, t.key ? `${t.label} (${t.key})` : t.label, () => t.run ? t.run(c) : setTool(t.name), t.run ? {} : { 'aria-pressed': String(t === cur) }))),
       group(pick, can && btn('+ Level', 'Add a level', async () => { const n = await ask('Level name', 'First floor'); if (n) apply([{ op: 'add', in: 'levels', data: { name: n, order: lv.length, elevation: 0, height: 3000 } }]); })),
       group(can && assets && btn('Add photo', 'Put a photo of a plan under this level', () => file.click()), file, u && can && fade),
+      group(...[...layers.values()].map(l => btn(l.label, 'Show or hide: ' + l.label, () => { if (!hidden.delete(l.name)) hidden.add(l.name); barKey = ''; draw(); }, { 'aria-pressed': String(!hidden.has(l.name)) })), units),
       group(can && btn('Undo', 'Undo (Cmd Z)', () => plan.undo()), can && btn('Redo', 'Redo (Cmd Shift Z)', () => plan.redo())),
       group(btn('−', 'Zoom out', () => zoom(1 / 1.25)), btn('Fit', 'Fit the plan (0)', fit), btn('+', 'Zoom in', () => zoom(1.25))));
   }
@@ -234,7 +245,10 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
     else if (mod) return;
     else if (k === 'Escape') { if (cur && cur.cancel) cur.cancel(c); c.s = {}; c.preview(null); ghost = null; sel.clear(); status(); draw(); }
     else if (k === 'Enter') { if (cur && cur.done) cur.done(c); }
-    else if ((k === 'Delete' || k === 'Backspace') && sel.size) { apply([...sel].map(id => ({ op: 'remove', id }))); sel.clear(); }
+    else if ((k === 'Delete' || k === 'Backspace') && sel.size) {      // what sits on a removed element goes with it
+      for (const [id, b] of plan.els) if (b.host && sel.has(b.host)) sel.add(id);
+      apply([...sel].map(id => ({ op: 'remove', id }))); sel.clear();
+    }
     else if (k === '+' || k === '=') zoom(1.25); else if (k === '-') zoom(1 / 1.25); else if (k === '0') fit();
     else { const t = shown().find(t => t.key && t.key.toLowerCase() === k.toLowerCase()); if (!t) return; if (t.run) t.run(c); else setTool(t.name); }
     e.preventDefault();
@@ -261,7 +275,13 @@ tool({
     if (s.end) { s.patch = new Map([[s.id, { geom: { [s.end]: c.snap(p, { from: s.other, skip: [s.id] }) } }]]); }
     else if (s.from && Kit.plan.geo.dist(p, s.from) > c.px(3)) {
       s.patch = new Map();
-      for (const id of c.selection()) { const g = Kit.planSurface.shift(c.plan.els.get(id).geom, p[0] - s.from[0], p[1] - s.from[1]); if (g) s.patch.set(id, { geom: g }); }
+      for (const id of c.selection()) {
+        const b = c.plan.els.get(id), h = b.geom.kind === 'hosted' && c.plan.els.get(b.host);
+        if (h) {      // a door or window slides along its wall
+          const { a, b: e } = h.geom, L = Kit.plan.geo.dist(a, e) || 1, along = ((p[0] - s.from[0]) * (e[0] - a[0]) + (p[1] - s.from[1]) * (e[1] - a[1])) / L;
+          s.patch.set(id, { geom: { at: Math.round(Math.max(0, Math.min(L - b.geom.width, b.geom.at + along)) / 10) * 10 } });
+        } else { const g = Kit.planSurface.shift(b.geom, p[0] - s.from[0], p[1] - s.from[1]); if (g) s.patch.set(id, { geom: g }); }
+      }
     }
     if (s.patch) c.ghost(new Map([...s.patch].map(([id, pt]) => [id, { ...c.plan.els.get(id), geom: { ...c.plan.els.get(id).geom, ...pt.geom } }])));
   },
@@ -306,6 +326,6 @@ Kit.plan.type({
   draw2d: (b, d) => Object.assign(d.svg('text', { class: 'kit-ps-label', x: b.geom.p[0], y: b.geom.p[1], 'font-size': Math.max((b.props || {}).size || 300, d.px(9)), 'text-anchor': 'middle', 'dominant-baseline': 'middle' }), { textContent: String((b.props || {}).text || '').slice(0, 80) })
 });
 
-Kit.planSurface = { tool, tools: () => [...tools.values()], mount, shift };
+Kit.planSurface = { tool, tools: () => [...tools.values()], layer, layers: () => [...layers.values()], mount, shift };
 })();
 /* /part:page.script.kit.plan-surface */
