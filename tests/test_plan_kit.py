@@ -8,7 +8,7 @@ import unittest
 PLAN_JS = os.path.join(os.path.dirname(__file__), '..', 'plugins', 'artifacts-done-properly', 'skills', 'adp', 'catalog', 'kit', 'plan', 'plan.js')
 TRACE_JS = os.path.join(os.path.dirname(PLAN_JS), 'trace.js')
 AREAS_JS = os.path.join(os.path.dirname(PLAN_JS), 'areas.js')
-MORE_JS = [os.path.join(os.path.dirname(PLAN_JS), n) for n in ('building.js', 'furnish.js', 'view3d.js', 'inspector.js')]
+MORE_JS = [os.path.join(os.path.dirname(PLAN_JS), n) for n in ('building.js', 'furnish.js', 'view3d.js', 'inspector.js', 'export.js')]
 
 HARNESS = r"""
 const assert = require('assert'); global.window = {}; require(process.argv[1]); const P = window.Kit.plan;
@@ -54,7 +54,7 @@ const tick = () => new Promise(r => setTimeout(r, 5));
     walls: [{a: [100, 100], b: [600, 101], t: 8}, {a: [601, 100.5], b: [600, 600]}, {a: [1, 2]}, {a: [100, 100], b: [100.2, 100.1]}],
     doors: [{p: [350, 102], w: 45}, {p: [300, 400], w: 45}], windows: [{p: [601, 350]}], stairs: [{a: [200, 200], b: [300, 400], steps: 14}], labels: [{text: ' LIVING ', p: [350, 350]}, {text: 7, p: [1, 1]}]},
     {w: 1000, h: 2000, H: [10, 0, 0, 0, 10, 0, 0, 0, 1], levelId: 'l0', underlayId: 'u1'});
-  assert.deepEqual(t.found, {dimensions: 2, walls: 2, doors: 1, windows: 1, stairs: 1, labels: 1});      // the door with no wall near it is dropped assert.deepEqual(t.H, [20, 0, -2000, 0, 20, -4000, 0, 0, 1]);
+  assert.deepEqual(t.found, {dimensions: 2, walls: 2, doors: 1, windows: 1, stairs: 1, furniture: 0, labels: 1});      // the door with no wall near it is dropped assert.deepEqual(t.H, [20, 0, -2000, 0, 20, -4000, 0, 0, 1]);
   const [u, w1, w2, dr, wn, st, lb] = t.ops;
   assert.deepEqual([dr.data.host, dr.data.geom], [w1.id, {kind: 'hosted', at: 4550, width: 900}]); assert.deepEqual([wn.data.host, wn.data.geom], [w2.id, {kind: 'hosted', at: 9400, width: 1200}]);
   assert.deepEqual([st.data.geom.pts, st.data.props.steps], [[2000, 4000, 4000, 4000, 4000, 12000, 2000, 12000], 14]); assert.equal(u.in, 'underlays');
@@ -80,6 +80,15 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   assert.deepEqual(of('bed')[2].at.map(Math.round), [7985, 3000]);                                          // the headboard, turned a quarter with the bed
   assert.deepEqual(window.Kit.planInspector.fields(rp.els.get('dr'), P.typeOf('door')).map(f => f.key), ['width', 'at', 'props.swing']);
   assert.deepEqual(window.Kit.planInspector.fields(rp.els.get('dr'), P.typeOf('door'), rp).map(f => f.max), [9000, 9100, undefined]);      // a door stays on its 10 m wall
+  // four corners of a slanted 4 x 3 m rectangle squared up; a traced bed lands in mm, a piece the catalogue does not know is dropped
+  const sq = [[100, 100], [520, 130], [500, 420], [90, 380]], H4 = P.geo.H.fit4(sq, [[0, 0], [4000, 0], [4000, 3000], [0, 3000]]);
+  assert.deepEqual(sq.map(q => P.geo.H.apply(H4, q).map(Math.round)), [[0, 0], [4000, 0], [4000, 3000], [0, 3000]]); assert.equal(P.geo.H.fit4([[0, 0], [1, 1], [2, 2], [3, 3]], sq), null);
+  const tf = window.Kit.planTrace.build({furniture: [{item: 'bed-king', p: [500, 500], w: 90, d: 100, rot: 92}, {item: 'throne', p: [1, 1]}]}, {w: 1000, h: 2000, H: [20, 0, 0, 0, 20, 0, 0, 0, 1], levelId: 'g'});
+  assert.deepEqual([tf.found.furniture, tf.ops[0].data.geom], [1, {kind: 'point', p: [10000, 20000], rot: 90, size: [1800, 2000]}]); assert.ok(/bed-king/.test(window.Kit.planTrace.prompt(9, 9)));
+  // an export imported back: new levels, every element under a new id, the door still on its wall
+  const X = window.Kit.planExport, back2 = X.ops(rp, JSON.parse(JSON.stringify(X.data(rp)))), nd = back2.find(o => o.data.type === 'door');
+  const nl = rp.levels.size; assert.deepEqual([back2.filter(o => o.in === 'levels').length, back2.length - nl, back2.some(o => o.id === 'dr')], [nl, rp.els.size - 1, false]);      // the malformed doc stays behind assert.ok(back2.some(o => o.id === nd.data.host && o.data.type === 'wall'));
+  await rp.apply(back2); assert.equal(rp.levels.size, 2 * nl); assert.throws(() => X.ops(rp, {schema: 'x'}), TypeError);
   console.log('ok');
 })().catch(e => { console.error(e); process.exit(1); });
 """

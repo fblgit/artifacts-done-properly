@@ -1,0 +1,6 @@
+/* part:page.style.kit.plan-export */
+/* kit.plan-export, in the surface's side column: div.kit-px > button.kit-ps-btn (one per format) + p.kit-px-note. */
+.kit-px { display: grid; gap: 6px; font: 13px/1.4 var(--f-ui); }
+.kit-px .kit-ps-btn { text-align: left; }
+.kit-px-note { margin: 4px 0 0; color: var(--ink-2); font-size: 12px; }
+/* /part:page.style.kit.plan-export */

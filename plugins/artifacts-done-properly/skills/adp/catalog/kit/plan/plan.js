@@ -27,7 +27,7 @@
  * @kind      component
  * @group     Plan kit
  * @status    new
- * @version   0.1.0
+ * @version   0.2.0
  * @updated   2026-11-30
  * @summary   The record of a scaled plan in millimetres: levels, underlays and one doc per element, a checked write path with undo, and a registry of element types.
  * @tags      plan, floorplan, model, millimetres, levels, elements, registry, undo, geometry, measure
@@ -38,6 +38,7 @@
  * @config    Kit.plan.type(def) | name, v, label, geom (point, segment, polygon, hosted), props, draw2d(el, ctx), extrude(el, ctx), migrate(el, fromV)
  * @globals   none
  * @db        reads plans; planLevels; planUnderlays; planEls (or the configured names), each filtered by planId, through onSnapshot / writes plans {schema, name, display, axis}; planLevels {planId, name, order, elevation, height}; planUnderlays {planId, levelId, asset or src, w, h, H, opacity}; planEls {planId, levelId, type, v, geom, props, host, z}
+ * @changed   Kit.plan.geo.H.fit4: a homography from four points.
  * @related   kit.plan-surface, kit.plan-building
  */
 (function () {
@@ -65,6 +66,17 @@ const H = {
     const dx = p2[0] - p1[0], dy = p2[1] - p1[1], ux = w2[0] - w1[0], uy = w2[1] - w1[1], n = dx * dx + dy * dy;
     const a = (ux * dx + uy * dy) / n, b = (uy * dx - ux * dy) / n;
     return [a, -b, w1[0] - a * p1[0] + b * p1[1], b, a, w1[1] - b * p1[0] - a * p1[1], 0, 0, 1];
+  },
+  // the homography that sends four image points to four world points (a slanted photo of a rectangle squared up), or null when they do not span one
+  fit4(src, dst) {
+    const m = [];
+    for (let i = 0; i < 4; i++) { const [x, y] = src[i], [u, v] = dst[i]; m.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]); }
+    for (let c = 0; c < 8; c++) {
+      let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(m[r][c]) > Math.abs(m[p][c])) p = r;
+      if (Math.abs(m[p][c]) < 1e-9) return null; [m[c], m[p]] = [m[p], m[c]];
+      for (let r = 0; r < 8; r++) if (r !== c) { const f = m[r][c] / m[c][c]; for (let k = c; k < 9; k++) m[r][k] -= f * m[c][k]; }
+    }
+    return [...m.map((r, i) => r[8] / r[i]), 1];
   }
 };
 const geo = {

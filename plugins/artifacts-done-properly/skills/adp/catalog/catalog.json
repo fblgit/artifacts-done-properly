@@ -2,7 +2,7 @@
  "schema": "kit-catalog/2",
  "url": "https://claude.ai/artifact/78c81bkKeRVaSUxXPVcVLX",
  "ver": "",
- "built": "2026-11-29T18:30:28Z",
+ "built": "2026-11-29T18:41:03Z",
  "entries": [
   {
    "id": "runtime.adp",
@@ -4081,6 +4081,54 @@
    "hash": "db3411431740"
   },
   {
+   "id": "kit.plan-export",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan export and import",
+   "summary": "A plan out of the page and back: a level as a standalone SVG or a PNG, the whole plan as JSON, and an import of that JSON as new levels in one undoable step.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "export",
+    "import",
+    "svg",
+    "png",
+    "json",
+    "download",
+    "print"
+   ],
+   "status": "new",
+   "version": "0.1.0",
+   "requires": [
+    "kit.plan",
+    "kit.plan-surface"
+   ],
+   "globals": [],
+   "provides": [
+    "Kit.planExport.svg",
+    "Kit.planExport.png",
+    "Kit.planExport.data",
+    "Kit.planExport.ops",
+    "Kit.planExport.save"
+   ],
+   "main": "kit/plan/export.js",
+   "files": [
+    {
+     "path": "kit/plan/export.js",
+     "role": "script",
+     "sha256": "416065261c18361dd2507ea7caca823e72bd1c1d28449b8c6b4d3ddb9c4d7d82",
+     "bytes": 10138
+    },
+    {
+     "path": "kit/plan/export.css",
+     "role": "style",
+     "sha256": "c6d59c2b41513999b6528fcaeab3d3bb3a5a9c8eabd03de96db0d27ab7363c31",
+     "bytes": 374
+    }
+   ],
+   "hash": "94b471784bdb"
+  },
+  {
    "id": "kit.plan-furnish",
    "kind": "component",
    "group": "Plan kit",
@@ -4193,7 +4241,7 @@
     "measure"
    ],
    "status": "new",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "requires": [],
    "globals": [],
    "provides": [
@@ -4213,11 +4261,11 @@
     {
      "path": "kit/plan/plan.js",
      "role": "script",
-     "sha256": "ff8dcf01ec5cba4b9055d238995da3b2fe966b5ee46c512e18af8b18e44038cf",
-     "bytes": 15959
+     "sha256": "9c45a32238cc5a6be2d54765e78bfa3bb5243e770effdafb37669a8474fcf6b2",
+     "bytes": 16776
     }
    ],
-   "hash": "dc3346222c11"
+   "hash": "3d854369ef8f"
   },
   {
    "id": "kit.plan-surface",
@@ -4239,7 +4287,7 @@
     "tools"
    ],
    "status": "new",
-   "version": "0.3.0",
+   "version": "0.4.0",
    "requires": [
     "kit.plan"
    ],
@@ -4258,17 +4306,17 @@
     {
      "path": "kit/plan/surface.js",
      "role": "script",
-     "sha256": "20bbd6ed686333eb7c98a4ee5cc80b7808b6f4ce38a18ece4f02953cb034cc9d",
-     "bytes": 30273
+     "sha256": "4c59356cacd26852b918c207ba5cb6202ebc1dd3a2f9cda7012245651be7a184",
+     "bytes": 34625
     },
     {
      "path": "kit/plan/surface.css",
      "role": "style",
-     "sha256": "f66eb94cfadb027fb7ba506f512fb9029b483d4c6e43631f572c52877c9cb9e7",
-     "bytes": 4000
+     "sha256": "b064d02b73c8fdcc73d5304ead3ee468733c14c492b27fc7edcfec3963eb8ccc",
+     "bytes": 4197
     }
    ],
-   "hash": "18969bb70f4a"
+   "hash": "0a94c08ad257"
   },
   {
    "id": "kit.plan-trace",
@@ -4289,7 +4337,7 @@
     "walls"
    ],
    "status": "new",
-   "version": "0.2.0",
+   "version": "0.3.0",
    "requires": [
     "kit.plan",
     "kit.plan-surface",
@@ -4307,11 +4355,11 @@
     {
      "path": "kit/plan/trace.js",
      "role": "script",
-     "sha256": "45a208c3a1e0cf510662d9a7a5f2c72c00b50a9fbef9cd3a9dad2a45d4c41741",
-     "bytes": 11788
+     "sha256": "0623a4f79807560480fdbfb3a7f273e95ceaeaf37488f52af513ff8f1a38badf",
+     "bytes": 13502
     }
    ],
-   "hash": "4668431c6e0d"
+   "hash": "7a864411f2b8"
   },
   {
    "id": "kit.plan-3d",

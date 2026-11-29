@@ -23,7 +23,9 @@
  *       assets    the assets capability, or null: without it the Add photo button is not shown
  *       assetUrl  (id) -> url of an underlay's asset (default "/_blob/" + id);  grid  the snap step in mm (default 50)
  *   An underlay shows the asset named in its doc, or src: the relative path of an image published with the page. The foot counts the docs kit.plan left out, with their codes.
- *   A type's draw2d(el, d) gets d {svg, px, seg ([a, b] of a segment or hosted element), selected, host (the body of the element it sits on, or null)}.
+ *   A type's draw2d(el, d) gets d {svg, px, seg ([a, b] of a segment or hosted element), selected, host (the body of the element it sits on, or null), display (the plan's units)}.
+ *   It also registers "dimension": {geom: {kind: "segment", a, b}, props: {text}}, a dimension line that stays on the plan and reads its own length; the Dimension tool (I) draws one.
+ *   Square up (Q): click the four corners of a rectangle of known size on the photo and type its width and height; the photo gets a homography that also takes out its slant.
  *   Deleting an element also deletes what sits on it; dragging a hosted element slides it along its host.
  *   The Name tool (L) writes a label. R turns the selected elements that have a direction a quarter turn (Shift R: 15 degrees).
  *   Keyboard: the tools' own keys, Escape cancels, Enter ends a chain, Delete removes the selection, Cmd or Ctrl Z undoes (with Shift: redoes), + and - zoom, 0 fits.
@@ -33,7 +35,7 @@
  * @kind      component
  * @group     Plan kit
  * @status    new
- * @version   0.3.0
+ * @version   0.4.0
  * @updated   2026-11-30
  * @summary   A pan and zoom drawing surface in millimetres over a photo underlay, with snapping, selection, undo and a registry of tools; Select, Calibrate and Measure built in.
  * @tags      plan, floorplan, surface, svg, zoom, pan, snap, underlay, calibrate, measure, tools
@@ -49,6 +51,7 @@
  * @globals   none
  * @db        note None of its own: it reads and writes through the plan it is given (kit.plan).
  * @related   kit.plan-building
+ * @changed   Dimension lines that stay on the plan, and Square up: calibration from four corners.
  */
 (function () {
 'use strict';
@@ -152,7 +155,7 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
     world.setAttribute('transform', `translate(${view.x} ${view.y}) scale(${view.k})`);
     const marks = [], els = [];
     for (const [id] of plan.list('els', level)) {
-      const b = bodyOf(id), t = P.typeOf(b.type), s = segOf(b), d = { svg, px, seg: s, selected: sel.has(id), host: b.host ? bodyOf(b.host) : null };
+      const b = bodyOf(id), t = P.typeOf(b.type), s = segOf(b), d = { svg, px, seg: s, selected: sel.has(id), host: b.host ? bodyOf(b.host) : null, display: display() };
       const node = (t && t.draw2d && t.draw2d(b, d)) || placeholder(b, s); node.dataset.id = id; els.push(node);
       if (!sel.has(id)) continue;
       const hl = placeholder(b, s); hl.setAttribute('class', 'kit-ps-hl'); marks.push(hl);
@@ -352,6 +355,45 @@ Kit.plan.type({
 tool({
   name: 'label', label: 'Name', key: 'L', writes: true, hint: 'Click where the name goes, then type it. A name inside a room names the room.',
   async down(e, c) { const p = c.snap(c.world(e)), text = await c.ask('Name', ''); if (text) c.apply([{ op: 'add', data: { type: 'label', levelId: c.levelId, geom: { kind: 'point', p }, props: { text: text.slice(0, 60) }, host: null, z: 2 } }]); }
+});
+
+tool({
+  name: 'square', label: 'Square up', key: 'Q', writes: true, hint: 'Click the four corners of a rectangle whose size you know, going round it, then type its width and height. A slanted photo is squared up.',
+  async down(e, c) {
+    const u = c.underlay(), s = c.s, G = Kit.plan.geo; if (!u) return c.status('Add a photo first.');
+    (s.pts = s.pts || []).push(c.world(e)); this.show(c); if (s.pts.length < 4) return;
+    const w = s.pts, [mw, mh] = (await c.ask('Width x height of that rectangle (4 m x 3 m)', '') || '').split(/x|×|by/i).map(t => Kit.plan.parseLen(t || '')); c.s = {}; c.preview(null);
+    if (!mw || !mh) return c.status('No size given: the photo is unchanged.');
+    // the first side is taken to run along the plan's nearer axis; the second turns the way the clicks went
+    const t = ((c.plan.doc || {}).axis || 0) * Math.PI / 180, to = Math.round((Math.atan2(w[1][1] - w[0][1], w[1][0] - w[0][0]) - t) / (Math.PI / 2)) * (Math.PI / 2) + t, ux = [Math.cos(to), Math.sin(to)];
+    const turn = (w[1][0] - w[0][0]) * (w[2][1] - w[1][1]) - (w[1][1] - w[0][1]) * (w[2][0] - w[1][0]) < 0 ? -1 : 1, n = [-ux[1] * turn, ux[0] * turn], at = (i, j) => [w[0][0] + i * mw * ux[0] + j * mh * n[0], w[0][1] + i * mw * ux[1] + j * mh * n[1]];
+    const inv = G.H.inv(u[1].H), H = G.H.fit4(w.map(p => G.H.apply(inv, p)), [at(0, 0), at(1, 0), at(1, 1), at(0, 1)]);
+    if (!H || !H.every(Number.isFinite)) return c.status('Those four points do not make a rectangle: the photo is unchanged.');
+    c.apply([{ op: 'update', in: 'underlays', id: u[0], patch: { H } }]); c.status('Squared up: that rectangle is now ' + Kit.plan.fmt(mw, c.display()) + ' by ' + Kit.plan.fmt(mh, c.display()) + '.');
+  },
+  move(e, c) { if (c.s.pts) this.show(c, c.world(e)); },
+  cancel(c) { c.preview(null); },
+  show(c, tip) { const q = tip ? [...c.s.pts, tip] : c.s.pts; c.preview(c.svg('polygon', { class: 'kit-ps-rule', points: q.flat().join(' '), 'vector-effect': 'non-scaling-stroke' })); }
+});
+
+Kit.plan.type({
+  name: 'dimension', v: 1, label: 'Dimension', geom: 'segment', props: { text: { type: 'text', default: '', label: 'Text instead of the length' } },
+  draw2d(b, d) {
+    const { a, b: e } = b.geom, L = Kit.plan.geo.dist(a, e) || 1, u = [(e[0] - a[0]) / L, (e[1] - a[1]) / L], n = [-u[1], u[0]], k = d.px(5), size = Math.max(180, d.px(11)), m = [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2];
+    let ang = Math.atan2(u[1], u[0]) * 180 / Math.PI; if (ang > 90 || ang <= -90) ang += 180;
+    const ln = (p, q) => d.svg('line', { x1: p[0], y1: p[1], x2: q[0], y2: q[1], 'vector-effect': 'non-scaling-stroke' }), tick = p => ln([p[0] + (n[0] + u[0]) * k, p[1] + (n[1] + u[1]) * k], [p[0] - (n[0] + u[0]) * k, p[1] - (n[1] + u[1]) * k]);
+    return d.svg('g', { class: 'kit-ps-dim' }, [ln(a, e), tick(a), tick(e),
+      Object.assign(d.svg('text', { x: m[0], y: m[1] - size * 0.45, 'font-size': size, 'text-anchor': 'middle', transform: `rotate(${ang} ${m[0]} ${m[1]})` }), { textContent: String((b.props || {}).text || '').slice(0, 40) || Kit.plan.fmt(L, d.display || 'm') })]);
+  }
+});
+tool({
+  name: 'dimension', label: 'Dimension', key: 'I', writes: true, hint: 'Click the two ends of a length to keep its dimension on the plan.',
+  down(e, c) {
+    const s = c.s, p = c.snap(c.world(e), { from: s.from }); if (!s.from) { s.from = p; return; }
+    c.s = {}; c.preview(null); if (Kit.plan.geo.dist(s.from, p) > 1) c.apply([{ op: 'add', data: { type: 'dimension', levelId: c.levelId, geom: { kind: 'segment', a: s.from, b: p }, props: {}, host: null, z: 2 } }]);
+  },
+  move(e, c) { const s = c.s; if (s.from) { const p = c.snap(c.world(e), { from: s.from }); c.preview(c.svg('line', { class: 'kit-ps-rule', x1: s.from[0], y1: s.from[1], x2: p[0], y2: p[1], 'vector-effect': 'non-scaling-stroke' })); } },
+  cancel(c) { c.preview(null); }
 });
 
 Kit.planSurface = { tool, tools: () => [...tools.values()], layer, layers: () => [...layers.values()], panel, panels: () => [...panels.values()], mount, shift };
