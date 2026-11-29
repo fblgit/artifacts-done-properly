@@ -2,7 +2,7 @@
  "schema": "kit-catalog/2",
  "url": "https://claude.ai/artifact/78c81bkKeRVaSUxXPVcVLX",
  "ver": "",
- "built": "2026-11-29T19:15:06Z",
+ "built": "2026-11-29T19:18:09Z",
  "entries": [
   {
    "id": "runtime.adp",
@@ -4289,7 +4289,7 @@
     "tools"
    ],
    "status": "new",
-   "version": "0.4.0",
+   "version": "0.4.1",
    "requires": [
     "kit.plan"
    ],
@@ -4308,8 +4308,8 @@
     {
      "path": "kit/plan/surface.js",
      "role": "script",
-     "sha256": "e8caafdb3a81579fcfa641b9f54e52aca07bc8077511289d8ca449d4aaa1f4f4",
-     "bytes": 35276
+     "sha256": "c42ff1b8362d19f7b34a571b42abbdf240f40568709ebf082c203efe6428fb81",
+     "bytes": 35747
     },
     {
      "path": "kit/plan/surface.css",
@@ -4318,7 +4318,7 @@
      "bytes": 4197
     }
    ],
-   "hash": "d673fa0a7d7b"
+   "hash": "2042606c73fa"
   },
   {
    "id": "kit.plan-trace",

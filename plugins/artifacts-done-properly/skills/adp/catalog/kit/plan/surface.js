@@ -9,7 +9,7 @@
  *   Kit.planSurface.tool({name, label, key, writes, hint, down(e, c), move(e, c), up(e, c), done(c), cancel(c)}) -> the tool, frozen; the same name replaces
  *       c  {plan, levelId, s (the tool's own state, emptied on every switch), world(e) -> [x, y] mm, snap(p, {from, skip}) -> p, px(n) -> mm that n screen px cover,
  *           svg(tag, attrs, kids), preview(node | null), ghost(Map id -> body | null) (draw these bodies instead, nothing written), apply(ops) -> Promise | null (a refusal goes to the status line),
- *           hit(p) -> id | null, selection() -> [id], select(ids), underlay() -> [id, body] | null, ask(label, value) -> Promise<string | null>, status(text), display()}
+ *           hit(p) -> id | null, selection() -> [id], select(ids), underlay(p?) -> [id, body] | null (the photo under world point p, else the first), ask(label, value) -> Promise<string | null>, status(text), display()}
  *           also image(underlayBody) -> Promise<Blob> (the photo itself) and fit()
  *       down may return "pan" to hand the drag to the surface. writes: true hides the tool from a viewer who cannot write.
  *       A tool with run(c) is an action: its button calls run and the current tool stays (kit.plan-trace's Trace is one).
@@ -37,7 +37,7 @@
  * @kind      component
  * @group     Plan kit
  * @status    new
- * @version   0.4.0
+ * @version   0.4.1
  * @updated   2026-11-30
  * @summary   A pan and zoom drawing surface in millimetres over a photo underlay, with snapping, selection, undo and a registry of tools; Select, Calibrate and Measure built in.
  * @tags      plan, floorplan, surface, svg, zoom, pan, snap, underlay, calibrate, measure, tools
@@ -53,7 +53,7 @@
  * @globals   none
  * @db        note None of its own: it reads and writes through the plan it is given (kit.plan).
  * @related   kit.plan-building
- * @changed   Dimension lines that stay on the plan, Square up (calibration from four corners), and levels as buttons.
+ * @changed   Dimension lines that stay on the plan, Square up (calibration from four corners), levels as buttons, and calibration of the photo that was clicked.
  */
 (function () {
 'use strict';
@@ -82,7 +82,11 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
   const status = t => { statusEl.textContent = t || (cur && cur.hint) || ''; };
   const worldOf = e => { const r = stage.getBoundingClientRect(); return [(e.clientX - r.left - view.x) / view.k, (e.clientY - r.top - view.y) / view.k]; };
   const bodyOf = id => (ghost && ghost.get(id)) || plan.els.get(id);
-  const underlay = () => plan.list('underlays', level)[0] || null;
+  // the level's photo: the topmost one under world point p when given, else the first
+  const underlay = p => {
+    const us = plan.list('underlays', level), on = ([, u]) => { if (!p || !Array.isArray(u.H)) return false; const q = G.H.apply(G.H.inv(u.H), p); return q[0] >= 0 && q[0] <= u.w && q[1] >= 0 && q[1] <= u.h; };
+    return [...us].reverse().find(on) || us[0] || null;
+  };
   const segOf = b => plan.seg(b);
 
   function snap(p, { from, skip } = {}) {
@@ -321,7 +325,7 @@ tool({
 tool({
   name: 'calibrate', label: 'Calibrate', key: 'C', writes: true, hint: 'Click the two ends of a length printed on the photo, then type that length.',
   async down(e, c) {
-    const u = c.underlay(), s = c.s, H = Kit.plan.geo.H; if (!u) return c.status('Add a photo first.');
+    const s = c.s, u = c.underlay((s.pts || [])[0] || c.world(e)), H = Kit.plan.geo.H; if (!u) return c.status('Add a photo first.');
     (s.pts = s.pts || []).push(c.world(e)); if (s.pts.length < 2) return;
     const [w1, w2] = s.pts, mm = Kit.plan.parseLen(await c.ask('Real length (mm, m, or ft-in)', '') || ''); c.s = {}; c.preview(null);
     if (!mm) return c.status('No length given: the photo is unchanged.');
@@ -363,7 +367,7 @@ tool({
 tool({
   name: 'square', label: 'Square up', key: 'Q', writes: true, hint: 'Click the four corners of a rectangle whose size you know, going round it, then type its width and height. A slanted photo is squared up.',
   async down(e, c) {
-    const u = c.underlay(), s = c.s, G = Kit.plan.geo; if (!u) return c.status('Add a photo first.');
+    const s = c.s, u = c.underlay((s.pts || [])[0] || c.world(e)), G = Kit.plan.geo; if (!u) return c.status('Add a photo first.');
     (s.pts = s.pts || []).push(c.world(e)); this.show(c); if (s.pts.length < 4) return;
     const w = s.pts, [mw, mh] = (await c.ask('Width x height of that rectangle (4 m x 3 m)', '') || '').split(/x|×|by/i).map(t => Kit.plan.parseLen(t || '')); c.s = {}; c.preview(null);
     if (!mw || !mh) return c.status('No size given: the photo is unchanged.');

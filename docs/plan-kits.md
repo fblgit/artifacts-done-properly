@@ -416,7 +416,7 @@ Two dimension lines are two separate segments, not the corners of one rectangle:
 | 8, built | `kit.plan-export` (SVG, PNG, JSON, import), the `dimension` type and tool, furniture read by the trace where `kit.plan-furnish` is loaded | one addition: `draw2d` gets the plan's units |
 | 9, built | `roof` (a roof, deck or slab: a polygon with a thickness, a lift and a pitch; above 0 a gable or a hip stands on the plate) with its tool, and a wall's `finish` (plaster, brick, concrete, wood, stone, glass), both seen in 3D; roofs have their own switch there, off at first | one addition: a type with `outline: true` is picked by its edge only |
 | 10, built | The model as a Wavefront OBJ (`Kit.plan3d.obj`, metres, y up), offered by Export. The downloads capability takes no 3D format, so there it is saved as `.obj.txt`. A solid may now be a list of triangles | no |
-| later | Layered walls, a second photo per level | not known to need any |
+| later | Layered walls | not known to need any |
 | 6, built with slice 1 | `kit.plan-trace`: the Trace button sends the photo to Claude (`sample` with images) and turns its answer into the plan. Needed one generic addition to the surface: a tool with `run` is an action. Brought the `label` type forward from slice 2 for the room names | one addition: action tools |
 
 Slice one is done when, on a scratch artifact with a photographed plan that prints two dimensions:
@@ -455,6 +455,7 @@ Where each stands (2026-11-30):
 | trace, as an agent | The session's Claude was shown a drawn test plan (two rooms, a door, two windows, a stair, a bed, a sofa, two printed dimensions) and answered `Kit.planTrace.prompt` by eye. `build` gave the 9000 × 6000 outline and the dividing wall exactly, the door within 15 mm, the windows within 25 mm, and both pieces within 50 mm of the drawing. Written to the test page, it drew over the drawing with its rooms' areas and stood in 3D. The model had drawn the plan it then read, so this shows the prompt, the payload and the build, not how well a real photo is read; the page's own call (the sample capability) was not used | done, agent path |
 | hip | On the test page a roof's form was set to hip through the db: the 3D view showed four slopes meeting at a short ridge. A test checks the ridge stops half the span short of each end. The form was not changed through the inspector's list | done, live (test page) |
 | published, version 7 | After the publish that carried the hip roofs and level buttons, the published plan showed its level as a button, its rooms' areas over the photo, and stood in 3D (46 walls, 10 rooms). View only; nothing written. Version 8 (the geometry check) drew the same plan | done, live |
+| two photos | A level draws every photo it has; Calibrate and Square up act on the photo under the first click (the first photo when none is). On the test page a level with two photos was calibrated by two clicks on the second: it resized, the first stayed. Trace still reads the first photo | done, live (test page) |
 
 Tests follow the repo rule: no more test lines than code lines, and the catalog's existing preview and sample harness before any new one.
 
