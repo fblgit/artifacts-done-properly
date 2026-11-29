@@ -1,0 +1,287 @@
+# Plan kits: design
+
+Status: design only. No kit code exists yet. Date: 2026-11-29.
+
+A family of catalog kits for scaled plans: take a floorplan photo, make it a record people and agents edit, measure it, and later show it in 3D and furnish it. A floorplan is the first use; the core knows nothing about houses.
+
+## Criteria
+
+| # | Criterion | Source |
+|---|---|---|
+| C1 | A received floorplan becomes computerised and editable | request, 2026-11-29 |
+| C2 | Measurement | request |
+| C3 | Building, decorating and 2D to 3D are reachable | request |
+| C4 | Generic, dynamic, flexible: not one house, not only houses | owner's steering |
+| C5 | YAGNI: build the first slice only | owner's steering |
+| C6 | Later slices extend, nothing is rebuilt | owner's steering |
+
+## What the code does today, and what follows from it
+
+| Fact (file) | Ruling |
+|---|---|
+| `kit.canvas` keeps one db doc per element in `els`, filtered by `canvasId`, written through `put`/`upd`/`del` with optimistic local patches and a history of create, update and delete ops (`kit/canvas.js:40,78,152-160`) | Same shape here: one doc per element, filtered by level. Two people or agents moving different walls never overwrite each other. |
+| `kit.canvas` is in screen pixels, zoom 0.15 to 4, with a fixed set of element types and its geometry private to the factory (`kit/canvas.js:9,244`) | A sibling kit, not an extension. A plan needs real units and open types; neither fits without rewriting the canvas. |
+| `kit.view-registry` registers by name, the same name replaces, a problem is a typed code, and a missing renderer draws a designed empty state (`kit/view-registry.js`) | The element-type registry and the tool registry copy that contract. No second view registry: a plan view is an ordinary mount that a page may also register with `Kit.views`. |
+| `layout.viewer3d` takes `model(ctx) -> {group, parts, readouts}` and owns camera, sidebar, theme and three.js loading (`kit/layout/viewer3d.js`) | 3D is an adapter that returns that `model`. No new viewer. |
+| `kit.store` needs the `htm-preact` global; `viewer3d` and `view-registry` are plain DOM (`kit/store.js:31,58`) | Plan kits are plain DOM and take a db adapter `{col, put, upd, del, newId}`. `Kit.db.create` already has that shape, so `kit.store` is `@optional`, not `@requires`. |
+| An extra kit has no update path: a new version of an installed extra is held, never applied (`docs/kit-json.md`, "Update") | These kits go in the base catalog (`catalog/kit/plan/`). A family that grows by slices cannot live where updates are refused. See open question Q1. |
+| Capabilities: `assets` stores an uploaded image and serves it at `/_blob/<id>`; `sample` with `images: true` lets the page ask Claude about an image | The underlay photo is an asset, its id kept in a db doc. Tracing by the page itself is possible later with `sample`. |
+
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph later["Later slices: each is a registration or a reader"]
+    T3["kit.plan-3d<br/>adapter to layout.viewer3d"]
+    AR["kit.plan-areas<br/>rooms and areas, derived"]
+    FU["kit.plan-furnish<br/>item types and a picker"]
+    TR["kit.plan-trace<br/>page-side trace with sample"]
+  end
+  subgraph s1["Slice one"]
+    P["kit.plan<br/>model, ops, history, type registry, geometry, units<br/>no DOM"]
+    S["kit.plan-surface<br/>world-to-screen, pan, zoom, underlay, snap, tool registry<br/>tools: select, calibrate, measure"]
+    B["kit.plan-building<br/>type: wall, tool: wall"]
+  end
+  DB[("db<br/>plans, planLevels, planUnderlays, planEls")]
+  AS[("assets<br/>underlay images")]
+  AG["Agent session<br/>ArtifactData"]
+  V3["layout.viewer3d (exists)"]
+
+  S --> P
+  B --> P
+  B --> S
+  P <--> DB
+  S --> AS
+  AG --> DB
+  T3 --> P
+  T3 --> V3
+  AR --> P
+  FU --> P
+  FU --> S
+  TR --> P
+```
+
+The fixed core is small: `kit.plan` owns the record and the only write path; `kit.plan-surface` owns the screen. Neither names a wall. Everything a house needs arrives through two registries.
+
+### The six seams
+
+1. **Real units.** Every coordinate is millimetres in world space, y down. An underlay carries its own transform from image pixels to world. Nothing stored is in screen pixels.
+2. **Stable ids and hosts.** Each element is one doc with its own id. An element that sits on another (a door on a wall) names it in `host` and places itself along it, so it follows when the host moves.
+3. **Geometry is generic, meaning is a type.** An element has a `geom` of a known kind (`point`, `segment`, `polygon`, `hosted`) and a `type` name. The core draws, hit-tests, snaps and measures from `geom` alone. The type adds properties, looks and 3D.
+4. **One write path in the page, one check for everything.** In the page, `Kit.plan.apply(ops)` is the only way the record changes: a tool, undo, an import and a later trace all call it. An agent writes the same docs through ArtifactData and the page receives them by snapshot, so there is no command channel to build. Those docs never pass `apply`, so the same checks run on every doc that arrives by snapshot: one that fails is listed as a problem with its code and drawn as a placeholder or left out, and never stops the view.
+5. **Tools and views are modules.** A tool turns pointer input into ops. A view reads the plan and listens. They never call each other.
+6. **Versioned schema.** The plan doc names `plan/1`. Writes are patches and the db merges nested objects (`db.d.ts`, `update`), so fields a reader does not know survive, inside `geom` and `props` too. An array is replaced whole, so every array here is one flat list of numbers that is one value (`a`, `b`, `pts`, `H`). A page that meets a newer major version opens read-only and says so.
+
+## Records
+
+```mermaid
+erDiagram
+  plans ||--o{ planLevels : has
+  planLevels ||--o{ planUnderlays : shows
+  planLevels ||--o{ planEls : holds
+  planEls ||--o{ planEls : hosts
+  plans {
+    string schema "plan/1"
+    string name
+    string display "m | mm | ft-in"
+    number axis "degrees, the plan's main direction"
+  }
+  planLevels {
+    string planId
+    string name
+    number order
+    number elevation "mm"
+    number height "mm"
+  }
+  planUnderlays {
+    string planId
+    string levelId
+    string asset "assets id"
+    array H "9 numbers, image px to world mm"
+    number opacity
+  }
+  planEls {
+    string planId
+    string levelId
+    string type
+    number v "type version"
+    object geom
+    object props
+    string host "element id or null"
+  }
+```
+
+Collection names are config (`names: {plans, levels, underlays, els}`) and live under the page's `pathTemplate`, so a board that also has a `kit.canvas` keeps its own `els`.
+
+### Payloads
+
+Plan, `plans/<planId>`:
+
+```json
+{ "schema": "plan/1", "name": "House A", "display": "m", "axis": 0, "created": 1795990000000, "author": "<user id>" }
+```
+
+Level, `planLevels/<levelId>`:
+
+```json
+{ "planId": "p1", "name": "Ground floor", "order": 0, "elevation": 0, "height": 3000 }
+```
+
+Underlay, `planUnderlays/<id>`. `H` is a row-major 3×3 homography; a two-point calibration writes the affine special case (last row `0, 0, 1`), a four-corner one writes the full matrix, with no schema change:
+
+```json
+{ "planId": "p1", "levelId": "l0", "asset": "9f2c…", "w": 900, "h": 1280,
+  "H": [21.4, 0, -3100, 0, 21.4, -2600, 0, 0, 1], "opacity": 0.5, "locked": true }
+```
+
+Element, `planEls/<id>`. A wall, then a door hosted on it (the door is a later slice; its doc already fits):
+
+```json
+{ "planId": "p1", "levelId": "l0", "type": "wall", "v": 1,
+  "geom": { "kind": "segment", "a": [0, 0], "b": [4200, 0] },
+  "props": { "thickness": 150 }, "host": null, "z": 0,
+  "author": "<user id>", "created": 1795990000000, "updated": 1795990000000 }
+```
+
+```json
+{ "planId": "p1", "levelId": "l0", "type": "door", "v": 1,
+  "geom": { "kind": "hosted", "at": 1200, "width": 900 },
+  "props": { "swing": "left", "leaves": 1 }, "host": "<wall id>", "z": 1 }
+```
+
+`geom` kinds:
+
+| kind | fields | used by |
+|---|---|---|
+| `point` | `p: [x, y]`, `rot` degrees, optional `size: [w, d]` | furniture, fixtures, labels |
+| `segment` | `a`, `b` | walls, dimensions |
+| `polygon` | `pts: [x0, y0, x1, y1, …]` (flat, as `kit.canvas` keeps `pts`), `closed` | open areas, slabs, free rooms |
+| `hosted` | `at` mm from the host's `a`, `width` | doors, windows |
+
+Ops, the argument of `Kit.plan.apply(ops, {record})`. One call is one undo step:
+
+```json
+[ { "op": "add",    "id": "e7", "data": { "type": "wall", "levelId": "l0", "geom": { "kind": "segment", "a": [0, 0], "b": [4200, 0] }, "props": { "thickness": 150 } } },
+  { "op": "update", "id": "e3", "patch": { "geom": { "b": [0, 3000] } } },
+  { "op": "remove", "id": "e2" } ]
+```
+
+A patch names only what changes; the rest of `geom` stays. `apply` checks every op before writing any. Refusal codes: `BAD_GEOM`, `MISSING_HOST`, `UNKNOWN_LEVEL`, `NEWER_SCHEMA`, `READ_ONLY`. An unknown `type` is not refused: it is kept and drawn from its `geom` as a dashed placeholder, so a page with fewer kits never damages a record made with more.
+
+## Registries
+
+Element type, in `kit.plan`. The same name replaces; the value returned is frozen:
+
+```js
+Kit.plan.type({
+  name: 'wall', v: 1, label: 'Wall', geom: 'segment',
+  props: { thickness: { type: 'length', default: 150 }, height: { type: 'length', default: null } },
+  draw2d(el, ctx) {},          // -> SVG node; ctx {svg(tag, attrs), px(mm), tok(name), selected}
+  extrude(el, ctx) {},         // optional -> three.js object; ctx {THREE, mat, level}; read only by kit.plan-3d
+  migrate(el, fromV) {}        // optional -> el at the current v
+});
+```
+
+Tool, in `kit.plan-surface`:
+
+```js
+Kit.planSurface.tool({
+  name: 'wall', label: 'Wall', key: 'W', icon,
+  down(e, ctx) {}, move(e, ctx) {}, up(e, ctx) {}, cancel(ctx) {}
+  // ctx {plan, level, world(e) -> [x, y] mm, snap(pt) -> pt, preview(node), apply(ops)}
+});
+```
+
+Mounts:
+
+```js
+const plan = await Kit.plan.open({ db, planId, names });   // -> {levels, els(levelId), apply, undo, redo, on(fn) -> off, measure, canWrite}
+Kit.planSurface.mount(box, { plan, levelId, tools: ['select', 'calibrate', 'measure', 'wall'], assets });
+```
+
+## Flows
+
+Ingest, from a photo to an editable level:
+
+```mermaid
+sequenceDiagram
+  actor U as Person
+  participant S as kit.plan-surface
+  participant A as assets
+  participant D as db
+  participant G as Agent (ArtifactData)
+  U->>S: drop the photo
+  S->>A: upload(blob)
+  A-->>S: {id, url}
+  S->>D: set planUnderlays (asset, w, h, H = identity)
+  U->>S: calibrate: two points and a length
+  S->>D: update planUnderlays.H
+  U->>G: "trace this level"
+  G->>D: read planUnderlays (asset, H)
+  G->>A: read the image by asset id
+  G->>D: batch set planEls (walls in mm)
+  D-->>S: snapshot
+  S-->>U: walls over the photo
+  U->>S: drag the ones that are off
+  S->>D: update planEls
+```
+
+The agent reads the photo in pixels and converts with `H`, so what it writes is already millimetres. A house of about 60 walls is two ArtifactData batches (50 writes each). The person drawing the walls with the wall tool is the same flow without the agent.
+
+Write path, the same for every tool, undo and import:
+
+```mermaid
+flowchart LR
+  T["tool, undo, import"] -->|ops| A["Kit.plan.apply"]
+  A --> C{"checks"}
+  C -->|refused| R["typed code, nothing written"]
+  C -->|sound| L["local patch"]
+  L --> V["views redraw"]
+  L --> W["db put, upd, del<br/>one queue per doc"]
+  W --> N["snapshot to every open page"]
+  X["agent: ArtifactData"] --> N
+  N --> V
+```
+
+## Calibration
+
+Generic, two levels:
+
+- **Two points and a length** gives scale and rotation. This is slice one. The printed overall dimension of a plan is such a pair.
+- **Four corners of a rectangle of known size** gives a homography that also removes the perspective of a photographed sheet. Later slice; `H` already holds it. The surface draws the underlay as an HTML image under the SVG with a CSS `matrix3d`, because an SVG transform is affine only.
+
+Two dimension lines are two separate segments, not the corners of one rectangle: they give scale on each axis and no perspective fix.
+
+## Slices
+
+| Slice | Adds | Touches the core? |
+|---|---|---|
+| 1 | `kit.plan`, `kit.plan-surface` (select, calibrate, measure, underlay, snap to end, axis and grid), `kit.plan-building` with `wall` | builds it |
+| 2 | `door`, `window`, `stair`, `label` types and their tools; four-corner calibration | no: registrations, plus one calibrate mode |
+| 3 | `kit.plan-areas`: rooms found from the wall graph, areas and a table. Derived, never stored | no: a reader |
+| 4 | `kit.plan-3d`: walks levels and calls each type's `extrude`, returns `layout.viewer3d`'s `model` | no: a reader |
+| 5 | `kit.plan-furnish`: item types (`point` with `size`), a picker, and the same in 3D | no: registrations |
+| 6 | `kit.plan-trace`: the page asks Claude to trace with `sample` and images | no: calls `apply` |
+
+Slice one is done when, on a scratch artifact with a photographed plan that prints two dimensions:
+
+1. the photo uploads and shows as an underlay that survives a reload;
+2. calibrating on one printed dimension makes the measure tool read the other within 2 %;
+3. a wall drawn by a person and a wall written by an agent through ArtifactData both appear on a second open page without a reload;
+4. undo and redo restore a moved wall;
+5. an element of an unregistered type shows as a placeholder and is unchanged in the db after other edits;
+6. `adp_catalog.py` passes for the three entries.
+
+Tests follow the repo rule: no more test lines than code lines, and the catalog's existing preview and sample harness before any new one.
+
+## Open questions
+
+| # | Question | Proposed | Decided |
+|---|---|---|---|
+| Q1 | Base catalog or extras? | Base catalog, group `Plan kit`, because extras cannot be updated | open |
+| Q2 | Three entries in slice one, or one? | Three: the split between core, surface and building types is the extension seam; one entry would let wall code leak into the core | open |
+| Q3 | Who may trace: the session agent only (slice one), or also the page (`sample`, slice 6)? | Session agent first: no extra capability, no consent prompt | open |
+| Q4 | Wall corners: stroked centrelines with joins as a draw concern, or stored join geometry? | Stroked centrelines; nothing about joins is stored | open |
+| Q5 | Accuracy of an assisted trace from a phone photo | Unknown until slice one runs on the two test plans; guess 100 to 200 mm | open |
+
+The test plans are private photos and stay out of the repository.
