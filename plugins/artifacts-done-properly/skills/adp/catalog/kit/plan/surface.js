@@ -9,7 +9,7 @@
  *   Kit.planSurface.tool({name, label, key, writes, hint, down(e, c), move(e, c), up(e, c), done(c), cancel(c)}) -> the tool, frozen; the same name replaces
  *       c  {plan, levelId, s (the tool's own state, emptied on every switch), world(e) -> [x, y] mm, snap(p, {from, skip}) -> p, px(n) -> mm that n screen px cover,
  *           svg(tag, attrs, kids), preview(node | null), ghost(Map id -> body | null) (draw these bodies instead, nothing written), apply(ops) -> Promise | null (a refusal goes to the status line),
- *           hit(p) -> id | null, selection() -> [id], select(ids), underlay(p?) -> [id, body] | null (the photo under world point p, else the first), ask(label, value) -> Promise<string | null>, status(text), display()}
+ *           hit(p) -> id | null, selection() -> [id], select(ids), underlay(p?) -> [id, body] | null (the photo under world point p, else the first), centre() -> the world point at the middle of the view, ask(label, value) -> Promise<string | null>, status(text), display()}
  *           also image(underlayBody) -> Promise<Blob> (the photo itself) and fit()
  *       down may return "pan" to hand the drag to the surface. writes: true hides the tool from a viewer who cannot write.
  *       A tool with run(c) is an action: its button calls run and the current tool stays (kit.plan-trace's Trace is one).
@@ -37,7 +37,7 @@
  * @kind      component
  * @group     Plan kit
  * @status    new
- * @version   0.4.1
+ * @version   0.4.2
  * @updated   2026-11-30
  * @summary   A pan and zoom drawing surface in millimetres over a photo underlay, with snapping, selection, undo and a registry of tools; Select, Calibrate and Measure built in.
  * @tags      plan, floorplan, surface, svg, zoom, pan, snap, underlay, calibrate, measure, tools
@@ -53,7 +53,7 @@
  * @globals   none
  * @db        note None of its own: it reads and writes through the plan it is given (kit.plan).
  * @related   kit.plan-building
- * @changed   Dimension lines that stay on the plan, Square up (calibration from four corners), levels as buttons, and calibration of the photo that was clicked.
+ * @changed   Dimension lines that stay on the plan, Square up (calibration from four corners), levels as buttons, calibration of the photo that was clicked, and centre().
  */
 (function () {
 'use strict';
@@ -139,7 +139,7 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
     });
   }
   const c = {
-    plan, s: {}, world: worldOf, snap, px, svg, apply, hit, underlay, ask, status, display, fit,
+    plan, s: {}, world: worldOf, centre: () => { const r = stage.getBoundingClientRect(); return worldOf({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }); }, snap, px, svg, apply, hit, underlay, ask, status, display, fit,
     image: u => fetch(u.asset ? assetUrl(u.asset) : u.src).then(r => { if (!r.ok) throw new Error('image ' + r.status); return r.blob(); }),
     get levelId() { return level; },
     preview(node) { gPre.replaceChildren(...(node ? [node] : [])); },

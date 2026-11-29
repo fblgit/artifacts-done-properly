@@ -2,7 +2,7 @@
  "schema": "kit-catalog/2",
  "url": "https://claude.ai/artifact/78c81bkKeRVaSUxXPVcVLX",
  "ver": "",
- "built": "2026-11-29T19:18:09Z",
+ "built": "2026-11-29T19:24:15Z",
  "entries": [
   {
    "id": "runtime.adp",
@@ -4289,7 +4289,7 @@
     "tools"
    ],
    "status": "new",
-   "version": "0.4.1",
+   "version": "0.4.2",
    "requires": [
     "kit.plan"
    ],
@@ -4308,8 +4308,8 @@
     {
      "path": "kit/plan/surface.js",
      "role": "script",
-     "sha256": "c42ff1b8362d19f7b34a571b42abbdf240f40568709ebf082c203efe6428fb81",
-     "bytes": 35747
+     "sha256": "2ae6237bb83ac38a6b931354ef980d59eb8ada81e3a0eeb9c7591dd6e3de0f8d",
+     "bytes": 35954
     },
     {
      "path": "kit/plan/surface.css",
@@ -4318,7 +4318,7 @@
      "bytes": 4197
     }
    ],
-   "hash": "2042606c73fa"
+   "hash": "86aab3dc57cc"
   },
   {
    "id": "kit.plan-trace",
@@ -4339,7 +4339,7 @@
     "walls"
    ],
    "status": "new",
-   "version": "0.3.0",
+   "version": "0.3.1",
    "requires": [
     "kit.plan",
     "kit.plan-surface",
@@ -4357,11 +4357,11 @@
     {
      "path": "kit/plan/trace.js",
      "role": "script",
-     "sha256": "0623a4f79807560480fdbfb3a7f273e95ceaeaf37488f52af513ff8f1a38badf",
-     "bytes": 13502
+     "sha256": "e8647f4938af1491bdafbe872b4bfd08ab7206695d1a193a0532000df2943b20",
+     "bytes": 13540
     }
    ],
-   "hash": "7a864411f2b8"
+   "hash": "ccba9c930710"
   },
   {
    "id": "kit.plan-3d",

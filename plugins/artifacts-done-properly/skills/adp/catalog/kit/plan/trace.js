@@ -20,7 +20,7 @@
  * @kind      component
  * @group     Plan kit
  * @status    new
- * @version   0.3.0
+ * @version   0.3.1
  * @updated   2026-11-30
  * @summary   A Trace button for a plan surface: Claude reads the photo under a level and returns dimensions, walls, doors, windows, stairs and room names, which become a calibrated, editable plan in one undoable step.
  * @tags      plan, floorplan, trace, photo, vision, claude, sample, ingest, calibrate, walls
@@ -32,7 +32,7 @@
  * @globals   none
  * @db        note None of its own: it writes planUnderlays.H and planEls (walls, doors, windows, stairs, furniture, labels) through kit.plan.
  * @related   kit.plan-furnish
- * @changed   Reads furniture too, where kit.plan-furnish is loaded.
+ * @changed   Of several photos on a level, reads the one in the middle of the view.
  */
 (function () {
 'use strict';
@@ -130,7 +130,7 @@ function build(payload, { w, h, H, levelId, underlayId, grid = 50 } = {}) {
 
 let busy = false;
 async function run(c) {
-  const u = c.underlay(); if (!u) { c.status('Add a photo first: Trace reads the photo under this level.'); return null; }
+  const u = c.underlay(c.centre && c.centre()); if (!u) { c.status('Add a photo first: Trace reads the photo under this level.'); return null; }
   if (busy) return null; busy = true; c.status('Claude is reading the plan. This can take a minute…');
   try {
     const out = build(await Kit.planTrace.ask({ image: await c.image(u[1]), prompt: prompt(u[1].w, u[1].h) }), { w: u[1].w, h: u[1].h, H: u[1].H, levelId: c.levelId, underlayId: u[0] });
