@@ -2,7 +2,7 @@
  "schema": "kit-catalog/2",
  "url": "https://claude.ai/artifact/78c81bkKeRVaSUxXPVcVLX",
  "ver": "",
- "built": "2026-11-29T18:55:35Z",
+ "built": "2026-11-29T19:04:02Z",
  "entries": [
   {
    "id": "runtime.adp",
@@ -4070,8 +4070,8 @@
     {
      "path": "kit/plan/building.js",
      "role": "script",
-     "sha256": "c87a9f47de3058f0af4fe1baa13e283a5fde397445866b069fe7bce3cda39be0",
-     "bytes": 15757
+     "sha256": "3d5cd1e82f7b8b9e84a5c84b8b293e6b4340f7197cced00ad99eda0287059f64",
+     "bytes": 16119
     },
     {
      "path": "kit/plan/building.css",
@@ -4080,7 +4080,7 @@
      "bytes": 713
     }
    ],
-   "hash": "6009c8ee219d"
+   "hash": "5069c6427c73"
   },
   {
    "id": "kit.plan-export",
@@ -4308,8 +4308,8 @@
     {
      "path": "kit/plan/surface.js",
      "role": "script",
-     "sha256": "a10ee58523fa038cb8bd0b6d094727476d73345c4fe4c31c8fe3ca1c8a38be29",
-     "bytes": 34882
+     "sha256": "e8caafdb3a81579fcfa641b9f54e52aca07bc8077511289d8ca449d4aaa1f4f4",
+     "bytes": 35276
     },
     {
      "path": "kit/plan/surface.css",
@@ -4318,7 +4318,7 @@
      "bytes": 4197
     }
    ],
-   "hash": "850a921eebb1"
+   "hash": "d673fa0a7d7b"
   },
   {
    "id": "kit.plan-trace",

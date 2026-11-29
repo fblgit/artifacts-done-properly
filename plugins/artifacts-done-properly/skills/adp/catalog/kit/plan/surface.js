@@ -29,6 +29,7 @@
  *   A type with outline: true (a roof) is picked by its edge only, so what lies under it can still be selected.
  *   Deleting an element also deletes what sits on it; dragging a hosted element slides it along its host.
  *   The Name tool (L) writes a label. R turns the selected elements that have a direction a quarter turn (Shift R: 15 degrees).
+ *   The bar shows each level as a button (a list when there are more than six), then + Level.
  *   Keyboard: the tools' own keys, Escape cancels, Enter ends a chain, Delete removes the selection, Cmd or Ctrl Z undoes (with Shift: redoes), + and - zoom, 0 fits.
  *   Pointer: wheel zooms at the cursor; drag with the middle button, with Space held, or on empty space with Select, pans.
  *
@@ -52,7 +53,7 @@
  * @globals   none
  * @db        note None of its own: it reads and writes through the plan it is given (kit.plan).
  * @related   kit.plan-building
- * @changed   Dimension lines that stay on the plan, and Square up: calibration from four corners.
+ * @changed   Dimension lines that stay on the plan, Square up (calibration from four corners), and levels as buttons.
  */
 (function () {
 'use strict';
@@ -217,9 +218,10 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
         { op: 'add', in: 'plans', id: plan.id, data: { schema: 'plan/1', name: 'Plan', display: 'm', axis: 0, created: Date.now() } },
         { op: 'add', in: 'levels', data: { name: 'Ground floor', order: 0, elevation: 0, height: 3000 } }])));
     }
-    const pick = el('select', 'kit-ps-level', null, { 'aria-label': 'Level' });
-    for (const [id, l] of lv) { const o = el('option', null, l.name || id); o.value = id; o.selected = id === level; pick.append(o); }
-    pick.onchange = () => setLevel(pick.value);
+    // up to six levels are buttons, one press each; more than that become a list
+    let picks;
+    if (lv.length > 6) { const pick = el('select', 'kit-ps-level', null, { 'aria-label': 'Level' }); for (const [id, l] of lv) { const o = el('option', null, l.name || id); o.value = id; o.selected = id === level; pick.append(o); } pick.onchange = () => setLevel(pick.value); picks = [pick]; }
+    else picks = lv.map(([id, l]) => btn(l.name || id, 'Level: ' + (l.name || id), () => setLevel(id), { 'aria-pressed': String(id === level) }));
     const units = el('select', 'kit-ps-level', null, { 'aria-label': 'Units' });
     for (const [v, t] of [['m', 'm, m²'], ['mm', 'mm, m²'], ['ft-in', 'ft-in, sq ft']]) { const o = el('option', null, t); o.value = v; o.selected = v === display(); units.append(o); }
     units.disabled = !can; units.onchange = () => apply([{ op: 'update', in: 'plans', id: plan.id, patch: { display: units.value } }]);
@@ -229,7 +231,7 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
     if (u) { fade.value = u[1].opacity ?? 0.6; fade.oninput = () => { const im = imgs.get(u[0]); if (im) im.style.opacity = fade.value; }; fade.onchange = () => apply([{ op: 'update', in: 'underlays', id: u[0], patch: { opacity: +fade.value } }]); }
     bar.replaceChildren(
       group(...shown().map(t => btn(t.label, t.key ? `${t.label} (${t.key})` : t.label, () => t.run ? t.run(c) : setTool(t.name), t.run ? {} : { 'aria-pressed': String(t === cur) }))),
-      group(pick, can && btn('+ Level', 'Add a level', async () => { const n = await ask('Level name', 'First floor'); if (n) apply([{ op: 'add', in: 'levels', data: { name: n, order: lv.length, elevation: 0, height: 3000 } }]); })),
+      group(...picks, can && btn('+ Level', 'Add a level', async () => { const n = await ask('Level name', 'First floor'); if (n) apply([{ op: 'add', in: 'levels', data: { name: n, order: lv.length, elevation: 0, height: 3000 } }]); })),
       group(can && assets && btn('Add photo', 'Put a photo of a plan under this level', () => file.click()), file, u && can && fade),
       group(...[...layers.values()].map(l => btn(l.label, 'Show or hide: ' + l.label, () => { if (!hidden.delete(l.name)) hidden.add(l.name); barKey = ''; draw(); }, { 'aria-pressed': String(!hidden.has(l.name)) })), units),
       group(can && btn('Undo', 'Undo (Cmd Z)', () => plan.undo()), can && btn('Redo', 'Redo (Cmd Shift Z)', () => plan.redo())),
