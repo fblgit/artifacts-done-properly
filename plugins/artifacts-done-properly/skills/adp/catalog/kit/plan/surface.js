@@ -26,6 +26,7 @@
  *   A type's draw2d(el, d) gets d {svg, px, seg ([a, b] of a segment or hosted element), selected, host (the body of the element it sits on, or null), display (the plan's units)}.
  *   It also registers "dimension": {geom: {kind: "segment", a, b}, props: {text}}, a dimension line that stays on the plan and reads its own length; the Dimension tool (I) draws one.
  *   Square up (Q): click the four corners of a rectangle of known size on the photo and type its width and height; the photo gets a homography that also takes out its slant.
+ *   A type with outline: true (a roof) is picked by its edge only, so what lies under it can still be selected.
  *   Deleting an element also deletes what sits on it; dragging a hosted element slides it along its host.
  *   The Name tool (L) writes a label. R turns the selected elements that have a direction a quarter turn (Shift R: 15 degrees).
  *   Keyboard: the tools' own keys, Escape cancels, Enter ends a chain, Delete removes the selection, Cmd or Ctrl Z undoes (with Shift: redoes), + and - zoom, 0 fits.
@@ -101,7 +102,7 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
     const list = plan.list('els', level);
     for (let i = list.length - 1; i >= 0; i--) {
       const [id, b] = list[i], g = b.geom, s = segOf(b), tol = Math.max(((b.props || {}).thickness || 0) / 2, px(6));
-      if (s ? G.toSeg(p, s[0], s[1]).d <= tol : g.kind === 'point' ? onPoint(p, g) : nearPoly(p, g)) return id;
+      if (s ? G.toSeg(p, s[0], s[1]).d <= tol : g.kind === 'point' ? onPoint(p, g) : nearPoly(p, g, (P.typeOf(b.type) || {}).outline)) return id;
     }
     return null;
   }
@@ -110,13 +111,13 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
     const t = -(g.rot || 0) * Math.PI / 180, dx = p[0] - g.p[0], dy = p[1] - g.p[1];
     return Math.abs(dx * Math.cos(t) - dy * Math.sin(t)) <= g.size[0] / 2 + px(3) && Math.abs(dx * Math.sin(t) + dy * Math.cos(t)) <= g.size[1] / 2 + px(3);
   }
-  function nearPoly(p, g) {
+  function nearPoly(p, g, edgeOnly) {
     const q = g.pts, n = q.length; let inside = false;
     for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
       if ((g.closed || i) && G.toSeg(p, [q[j], q[j + 1]], [q[i], q[i + 1]]).d <= px(6)) return true;
       if ((q[i + 1] > p[1]) !== (q[j + 1] > p[1]) && p[0] < (q[j] - q[i]) * (p[1] - q[i + 1]) / (q[j + 1] - q[i + 1]) + q[i]) inside = !inside;
     }
-    return !!g.closed && inside;
+    return !!g.closed && inside && !edgeOnly;
   }
   function apply(ops) {
     try { const p = plan.apply(ops); p.catch(e => status('Not saved: ' + ((e && e.code) || 'the write failed'))); return p; }

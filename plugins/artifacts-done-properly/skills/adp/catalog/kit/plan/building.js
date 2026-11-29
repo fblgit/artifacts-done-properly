@@ -7,7 +7,9 @@
  *   wall    {geom: {kind: "segment", a, b}, props: {thickness (150), height}}; bounds: true, so room finders (kit.plan-areas) count it as an edge of a room
  *   door    {geom: {kind: "hosted", at, width (900)}, host: <wall id>, props: {swing: 0 to 3}}; swing picks the hinge end and the side the leaf opens to
  *   window  {geom: {kind: "hosted", at, width (1200)}, host: <wall id>}
+ *   roof    {geom: {kind: "polygon", pts, closed: true}, props: {thickness (200), lift (mm above the floor; the level's height when not set)}}; a flat roof, a deck or a slab
  *   stair   {geom: {kind: "polygon", pts: 4 corners, closed: true}, props: {steps, up: 0 | 1}}; treads run across the longer side, the arrow points up the flight
+ * A wall's finish (plaster, brick, concrete, wood, stone, glass) is a prop, seen in 3D. Roof (O): click its corners, Enter ends.
  * Tools: Wall (W): click to start, click again for each corner, Enter or double-click ends. Door (D) and Window (N): click a wall to place one centred on the click; with Door, click a door to
  * turn its swing. Stair (S): click two opposite corners. Drag any of them with Select; a door or window slides along its wall.
  * For a 3D reader each type has extrude(el, x) -> solids (x: {height (the level's), host, guests}); a wall is cut around what sits on it, by that type's opening {sill, head} in mm.
@@ -17,20 +19,20 @@
  * @kind      component
  * @group     Plan kit
  * @status    new
- * @version   0.3.0
+ * @version   0.4.0
  * @updated   2026-11-30
  * @summary   Wall, door, window and stair for a plan, each with its tool: walls chained and snapped, doors and windows hosted on a wall with a swing, stairs as treads with an arrow.
  * @tags      plan, floorplan, wall, door, window, stair, building, tool, element type
  * @requires  kit.plan, kit.plan-surface
  * @files     kit/plan/building.css
- * @provides  Kit.planBuilding.wall, Kit.planBuilding.door, Kit.planBuilding.window, Kit.planBuilding.stair, Kit.planBuilding.opening
+ * @provides  Kit.planBuilding.wall, Kit.planBuilding.door, Kit.planBuilding.window, Kit.planBuilding.stair, Kit.planBuilding.roof, Kit.planBuilding.opening, Kit.planBuilding.finishes
  * @config    wall | {type: "wall", geom: {kind: "segment", a, b}, props: {thickness, height}}; tool "wall" (key W)
  * @config    door, window | {type, geom: {kind: "hosted", at, width}, host, props: {swing}}; tools "door" (D) and "window" (N)
  * @config    stair | {type: "stair", geom: {kind: "polygon", pts, closed: true}, props: {steps, up}}; tool "stair" (S)
  * @tokens    --ink --ink-2 --sunk --bg
  * @globals   none
  * @db        note None of its own: its elements are planEls docs written through kit.plan.
- * @changed   Every type has extrude for a 3D reader; a door's swing is a choice.
+ * @changed   A roof type and tool; a wall's finish.
  */
 (function () {
 'use strict';
@@ -44,13 +46,14 @@ const opening = (host, at, width) => { const f = frame([host.geom.a, host.geom.b
 // the hole an opening cuts in its wall
 const gap = (d, s, f) => { const t = thick(d.host) / 2 + 12; return d.svg('polygon', { class: 'kit-pb-gap', points: [add(s[0], f.n, t), add(s[1], f.n, t), add(s[1], f.n, -t), add(s[0], f.n, -t)].flat().join(' ') }); };
 
+const finishes = { brick: '#b5654a', concrete: '#a9aaa6', wood: '#b98a55', stone: '#8f8a80', glass: '#9cc4e4' };      // a wall's finish, seen in 3D
 const wall = P.type({
   name: 'wall', v: 1, label: 'Wall', geom: 'segment', bounds: true,
-  props: { thickness: { type: 'length', default: 150 }, height: { type: 'length', default: null } },
+  props: { thickness: { type: 'length', default: 150 }, height: { type: 'length', default: null }, finish: { type: 'choice', default: '', options: [['', 'Plaster'], ...Object.keys(finishes)] } },
   draw2d: (el, d) => line(d.svg, el.geom.a, el.geom.b, thick(el), 'kit-pb-wall'),
   extrude(el, x) {      // full height between the openings, a sill under and a head over each
     const f = frame([el.geom.a, el.geom.b]), t = thick(el), H = (el.props && el.props.height) || x.height, rot = Math.atan2(f.u[1], f.u[0]) * 180 / Math.PI, out = [];
-    const piece = (from, to, z, h) => { if (to - from > 1 && h > 1) out.push({ at: add(el.geom.a, f.u, (from + to) / 2), size: [to - from, t], rot, z, h, color: '#e9e5dc', part: 'walls' }); };
+    const fin = (el.props && el.props.finish) || '', piece = (from, to, z, h) => { if (to - from > 1 && h > 1) out.push({ at: add(el.geom.a, f.u, (from + to) / 2), size: [to - from, t], rot, z, h, color: finishes[fin] || '#e9e5dc', opacity: fin === 'glass' ? 0.4 : undefined, part: 'walls' }); };
     let at = -t / 2;
     for (const g of x.guests.filter(g => (P.typeOf(g.type) || {}).opening).sort((p, q) => p.geom.at - q.geom.at)) {
       const o = P.typeOf(g.type).opening, a = Math.max(at, g.geom.at), b = Math.min(f.w, g.geom.at + g.geom.width); if (b <= a) continue;
@@ -160,6 +163,23 @@ Kit.planSurface.tool({
   cancel(c) { c.preview(null); }
 });
 
-Kit.planBuilding = { wall, door, window: windowT, stair, opening };
+const roof = P.type({
+  name: 'roof', v: 1, label: 'Roof', geom: 'polygon', outline: true, props: { thickness: { type: 'length', default: 200 }, lift: { type: 'length', default: null, label: 'Height above the floor', min: 0 } },
+  draw2d: (el, d) => d.svg('polygon', { class: 'kit-pb-roof', points: el.geom.pts.join(' '), 'vector-effect': 'non-scaling-stroke' }),
+  extrude: (el, x) => el.geom.pts.length < 6 ? [] : [{ pts: el.geom.pts, z: (el.props && el.props.lift) ?? x.height, h: (el.props && el.props.thickness) || 200, color: '#8c5a4a', part: 'roofs' }]
+});
+Kit.planSurface.tool({
+  name: 'roof', label: 'Roof', key: 'O', writes: true, hint: 'Click the corners of a roof or a slab, going round it. Enter or double-click ends.',
+  down(e, c) { const s = c.s; (s.pts = s.pts || []).push(c.snap(c.world(e), { from: s.pts && s.pts[s.pts.length - 1] })); this.show(c); },
+  move(e, c) { if (c.s.pts) this.show(c, c.snap(c.world(e), { from: c.s.pts[c.s.pts.length - 1] })); },
+  done(c) {
+    const pts = (c.s.pts || []).filter((q, i, a) => !i || G.dist(q, a[i - 1]) > 1); c.s = {}; c.preview(null); if (pts.length < 3) return c.status('A roof needs three corners.');
+    c.apply([{ op: 'add', data: { type: 'roof', levelId: c.levelId, geom: { kind: 'polygon', pts: pts.flat(), closed: true }, props: { thickness: 200 }, host: null, z: 3 } }]);
+  },
+  cancel(c) { c.preview(null); },
+  show(c, tip) { const q = tip ? [...c.s.pts, tip] : c.s.pts; c.preview(c.svg('polygon', { class: 'kit-pb-roof', points: q.flat().join(' '), 'vector-effect': 'non-scaling-stroke' })); }
+});
+
+Kit.planBuilding = { wall, door, window: windowT, stair, roof, opening, finishes };
 })();
 /* /part:page.script.kit.plan-building */

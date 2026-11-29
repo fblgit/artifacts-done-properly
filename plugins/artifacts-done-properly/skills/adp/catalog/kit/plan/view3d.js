@@ -7,10 +7,10 @@
  *   A type's extrude(el, x) -> [solid]     x {height (the level's, mm), host (the body it sits on, or null), guests (the bodies sitting on it)}
  *       solid  {at: [x, y], size: [w, d], rot (degrees), z (mm above the level's floor), h, color (a colour token or css), opacity, round, part}   a box, or a cylinder when round
  *              {pts (flat outline), z, h, color, part}   a slab
- *       part names the layer it is switched with: walls, openings, stairs, furniture, floors, or one of your own (it gets no switch, and is always shown)
+ *       part names the layer it is switched with: walls, openings, stairs, furniture, floors, roofs, or one of your own (it gets no switch, and is always shown)
  *   Kit.plan3d.solids(plan, {levelId}) -> [solid + {levelId, base (the level's floor, mm), el}]   also one slab per closed room when kit.plan-areas is loaded
  *       A level stands at its elevation, or on top of the level below it (its height and a 300 mm slab) when it has none.
- *   Kit.plan3d.mount(box, {plan, title}) -> Promise<{rebuild(), destroy()}>   view controls: lift the levels apart, and a switch per part
+ *   Kit.plan3d.mount(box, {plan, title}) -> Promise<{rebuild(), destroy()}>   view controls: lift the levels apart, and a switch per part (roofs start switched off)
  *
  * @id        kit.plan-3d
  * @kind      component
@@ -33,7 +33,7 @@
  */
 (function () {
 'use strict';
-const Kit = window.Kit, P = Kit.plan, PARTS = [['walls', 'Walls'], ['openings', 'Doors and windows'], ['stairs', 'Stairs'], ['furniture', 'Furniture'], ['floors', 'Floors']];
+const Kit = window.Kit, P = Kit.plan, PARTS = [['walls', 'Walls'], ['openings', 'Doors and windows'], ['stairs', 'Stairs'], ['furniture', 'Furniture'], ['floors', 'Floors'], ['roofs', 'Roofs', false]];      // roofs start off: they hide the rooms
 
 function solids(plan, { levelId } = {}) {
   const out = []; let top = 0;
@@ -56,7 +56,7 @@ async function mount(box, { plan, title = 'Plan in 3D' } = {}) {
   if (!Kit.viewer3d) throw new Error('Kit.plan3d.mount needs layout.viewer3d');
   const v = await Kit.viewer3d.mount(box, {
     title, note: 'Every level of the plan, standing. It follows the drawing.', home: { pos: [150, 210, 250], tgt: [0, 20, 0] },
-    view: [{ id: 'explode', label: 'Lift levels apart', type: 'range', value: 0, min: 0, max: 1, step: 0.05 }, ...PARTS.map(([id, label]) => ({ id, label, type: 'check', value: true }))],
+    view: [{ id: 'explode', label: 'Lift levels apart', type: 'range', value: 0, min: 0, max: 1, step: 0.05 }, ...PARTS.map(([id, label, on]) => ({ id, label, type: 'check', value: on !== false }))],
     model({ THREE, mat }) {
       const list = solids(plan), group = new THREE.Group(), levels = new Map(), mats = new Map(), pts = [];
       for (const s of list) pts.push(...(s.pts || [s.at[0] - s.size[0] / 2, s.at[1] - s.size[1] / 2, s.at[0] + s.size[0] / 2, s.at[1] + s.size[1] / 2]));

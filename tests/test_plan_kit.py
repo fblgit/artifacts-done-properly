@@ -85,6 +85,8 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   assert.deepEqual(sq.map(q => P.geo.H.apply(H4, q).map(Math.round)), [[0, 0], [4000, 0], [4000, 3000], [0, 3000]]); assert.equal(P.geo.H.fit4([[0, 0], [1, 1], [2, 2], [3, 3]], sq), null);
   const tf = window.Kit.planTrace.build({furniture: [{item: 'bed-king', p: [500, 500], w: 90, d: 100, rot: 92}, {item: 'throne', p: [1, 1]}]}, {w: 1000, h: 2000, H: [20, 0, 0, 0, 20, 0, 0, 0, 1], levelId: 'g'});
   assert.deepEqual([tf.found.furniture, tf.ops[0].data.geom], [1, {kind: 'point', p: [10000, 20000], rot: 90, size: [1800, 2000]}]); assert.ok(/bed-king/.test(window.Kit.planTrace.prompt(9, 9)));
+  await rp.apply([{op: 'add', id: 'rf', data: {type: 'roof', levelId: 'g', geom: {kind: 'polygon', pts: [0, 0, 10000, 0, 10000, 6000, 0, 6000], closed: true}, props: {}}}, {op: 'update', id: top, patch: {props: {finish: 'brick'}}}]);
+  const s2 = window.Kit.plan3d.solids(rp); assert.deepEqual([s2.find(x => x.el === 'rf').z, s2.find(x => x.el === 'rf').part, s2.find(x => x.el === top).color], [2700, 'roofs', '#b5654a']);
   // an export imported back: new levels, every element under a new id, the door still on its wall
   const X = window.Kit.planExport, back2 = X.ops(rp, JSON.parse(JSON.stringify(X.data(rp)))), nd = back2.find(o => o.data.type === 'door');
   const nl = rp.levels.size; assert.deepEqual([back2.filter(o => o.in === 'levels').length, back2.length - nl, back2.some(o => o.id === 'dr')], [nl, rp.els.size - 1, false]);      // the malformed doc stays behind assert.ok(back2.some(o => o.id === nd.data.host && o.data.type === 'wall'));

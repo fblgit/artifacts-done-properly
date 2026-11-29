@@ -1,6 +1,6 @@
 # Plan kits: design
 
-Status: nine kits are built (`catalog/kit/plan/`, 2026-11-30): the model, the surface (with dimension lines and two calibrations), the building types (wall, door, window, stair), the trace, rooms with areas and floor finishes, the inspector, furniture, the 3D view, and export and import. All were run on the local emulator. The first version of the trace (walls and names) also ran with Claude on a published page; doors, windows, stairs and rooms have run on the emulator only. On the published page (version 4) the real traced plan was seen with its rooms and areas over the photo, standing in 3D, with the furniture palette and the export panel open; nothing was written there. Editing with the inspector, placing furniture, dimension lines, Square up and saving an export have run on the emulator only.
+Status: nine kits are built (`catalog/kit/plan/`, 2026-11-30): the model, the surface (with dimension lines and two calibrations), the building types (wall, door, window, stair, roof), the trace, rooms with areas and floor finishes, the inspector, furniture, the 3D view, and export and import. All were run on the local emulator. The first version of the trace (walls and names) also ran with Claude on a published page; doors, windows, stairs and rooms have run on the emulator only. On the published page (version 4) the real traced plan was seen with its rooms and areas over the photo, standing in 3D, with the furniture palette and the export panel open; nothing was written there. Editing was exercised with real clicks on a separate private test page holding a throwaway plan: furniture placed and turned, the inspector, a dimension line, a roof, 3D, and the export's save prompt. Square up, a second level and Claude tracing more than walls and names have not run on claude.ai.
 
 A family of catalog kits for scaled plans: take a floorplan photo, make it a record people and agents edit, measure it, furnish it and show it in 3D. A floorplan is the first use; the core knows nothing about houses.
 
@@ -39,7 +39,7 @@ flowchart TB
     EX["kit.plan-export<br/>SVG, PNG, JSON out; JSON in as new levels"]
     P["kit.plan<br/>model, ops, history, type registry, geometry, units<br/>no DOM"]
     S["kit.plan-surface<br/>world-to-screen, pan, zoom, underlay, snap<br/>registries: tools, layers and panels; tools: select, calibrate, square up, measure, dimension, name; types: label, dimension"]
-    B["kit.plan-building<br/>types and tools: wall, door, window, stair"]
+    B["kit.plan-building<br/>types and tools: wall, door, window, stair, roof"]
     AR["kit.plan-areas<br/>rooms from the wall graph, areas, floor finishes, wall lengths, table<br/>derived, nothing stored"]
     TR["kit.plan-trace<br/>action: Trace; photo to Claude, answer to plan"]
   end
@@ -412,7 +412,8 @@ Two dimension lines are two separate segments, not the corners of one rectangle:
 | 5, built | `kit.plan-furnish`: the `furniture` type, items and forms, a palette tool, the same in 3D. R turns a selected point element | one addition: the panel registry (the side column) |
 | 7, built | `kit.plan-inspector`: edits any selected element from its geometry and its type's props. Floor finishes in `kit.plan-areas` | no: a panel |
 | 8, built | `kit.plan-export` (SVG, PNG, JSON, import), the `dimension` type and tool, furniture read by the trace where `kit.plan-furnish` is loaded | one addition: `draw2d` gets the plan's units |
-| later | Roofs, a 3D model file out (glTF), walls with layers and materials, a second photo per level | not known to need any |
+| 9, built | `roof` (a flat roof, deck or slab: a polygon with a thickness and a lift) with its tool, and a wall's `finish` (plaster, brick, concrete, wood, stone, glass), both seen in 3D; roofs have their own switch there, off at first | one addition: a type with `outline: true` is picked by its edge only |
+| later | Pitched roofs, layered walls, a second photo per level. A 3D model file out is not built: the downloads capability takes no 3D format (its list has svg, png, json, pdf, zip and office formats) | not known to need any |
 | 6, built with slice 1 | `kit.plan-trace`: the Trace button sends the photo to Claude (`sample` with images) and turns its answer into the plan. Needed one generic addition to the surface: a tool with `run` is an action. Brought the `label` type forward from slice 2 for the room names | one addition: action tools |
 
 Slice one is done when, on a scratch artifact with a photographed plan that prints two dimensions:
@@ -445,6 +446,7 @@ Where each stands (2026-11-30):
 | square up | Four clicks and "4 m x 3 m" replaced the underlay's H with a homography (its bottom row no longer 0, 0, 1). A test squares a slanted quadrilateral to 4000 × 3000 exactly. Not tried on a real slanted photo | partial, emulator |
 | trace, furniture | A test builds a traced bed in mm, turned to the nearest 15 degrees, and drops an item the catalogue does not know. Not run with Claude | unit only |
 | export | The SVG had no class or vector-effect left, and drew as a PNG with walls, openings, furniture in colour, a tinted room, areas and the dimension line. A test imports an export back as new levels with the door on its new wall. The download prompt itself was not exercised (the emulator has no downloads capability) | partial, emulator |
+| live editing | On a private test page (its own db, a throwaway two-room plan written through ArtifactData, which the page drew without a reload), with real clicks: a sofa placed and turned with R, a bed placed, selected and narrowed to 1400 in the inspector, a dimension line reading 4.95 m, a roof whose corners snapped to the wall ends, the room tinted by its finish, all read back from the db. The 3D view showed walls, the window, the door, both pieces and, switched on, the roof. Drawing (SVG) raised the save prompt with the file's name and size; it was cancelled and the status line said so | done, live |
 
 Tests follow the repo rule: no more test lines than code lines, and the catalog's existing preview and sample harness before any new one.
 

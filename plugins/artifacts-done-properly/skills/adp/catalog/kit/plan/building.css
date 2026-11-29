@@ -4,5 +4,6 @@
 .kit-pb-gap { fill: var(--sunk, var(--bg)); }
 .kit-pb-thin { fill: none; stroke: var(--ink); stroke-width: 1.5; }
 .kit-pb-arc { stroke: var(--ink-2); stroke-dasharray: 3 3; }
+.kit-pb-roof { fill: color-mix(in srgb, var(--ink-2) 10%, transparent); stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 8 5; }
 .kit-pb-stair { fill: var(--sunk, var(--bg)); stroke: var(--ink); stroke-width: 1.5; }
 /* /part:page.style.kit.plan-building */

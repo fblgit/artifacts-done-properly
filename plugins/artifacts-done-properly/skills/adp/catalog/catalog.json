@@ -2,7 +2,7 @@
  "schema": "kit-catalog/2",
  "url": "https://claude.ai/artifact/78c81bkKeRVaSUxXPVcVLX",
  "ver": "",
- "built": "2026-11-29T18:41:03Z",
+ "built": "2026-11-29T18:46:53Z",
  "entries": [
   {
    "id": "runtime.adp",
@@ -4050,7 +4050,7 @@
     "element type"
    ],
    "status": "new",
-   "version": "0.3.0",
+   "version": "0.4.0",
    "requires": [
     "kit.plan",
     "kit.plan-surface"
@@ -4061,24 +4061,26 @@
     "Kit.planBuilding.door",
     "Kit.planBuilding.window",
     "Kit.planBuilding.stair",
-    "Kit.planBuilding.opening"
+    "Kit.planBuilding.roof",
+    "Kit.planBuilding.opening",
+    "Kit.planBuilding.finishes"
    ],
    "main": "kit/plan/building.js",
    "files": [
     {
      "path": "kit/plan/building.js",
      "role": "script",
-     "sha256": "1a96dd9237821b6ae400876e3fd8ea29ea76e272b42a65dd52d3c561e02b9d73",
-     "bytes": 12506
+     "sha256": "a3428adab3d456f123aa4c9fd217fa5c6ea322ca5dc347deae1f4ae067e9a51c",
+     "bytes": 14771
     },
     {
      "path": "kit/plan/building.css",
      "role": "style",
-     "sha256": "1c5ea2fdca7135b1d92ba4a20fcf203d1108ba793d2385f924835610a9b88a62",
-     "bytes": 575
+     "sha256": "f2d2d5e8184b1f02f0b6395f96c95b109c2569e019178d192a7d8054214119b1",
+     "bytes": 713
     }
    ],
-   "hash": "db3411431740"
+   "hash": "6f7472c7ca49"
   },
   {
    "id": "kit.plan-export",
@@ -4306,8 +4308,8 @@
     {
      "path": "kit/plan/surface.js",
      "role": "script",
-     "sha256": "4c59356cacd26852b918c207ba5cb6202ebc1dd3a2f9cda7012245651be7a184",
-     "bytes": 34625
+     "sha256": "a90b03073b0c576ba45bcf4a80798686e9768d297d3627b94f79b5f697d4d5e2",
+     "bytes": 34795
     },
     {
      "path": "kit/plan/surface.css",
@@ -4316,7 +4318,7 @@
      "bytes": 4197
     }
    ],
-   "hash": "0a94c08ad257"
+   "hash": "f7114e1d603f"
   },
   {
    "id": "kit.plan-trace",
@@ -4394,11 +4396,11 @@
     {
      "path": "kit/plan/view3d.js",
      "role": "script",
-     "sha256": "5e596d9af0567c13920b2bb308799cd9172f148889f277209b84def2b7f07210",
-     "bytes": 7327
+     "sha256": "5746c76fe21c11fba114670a6466c97017b1efbd20c31fe004d0a875e272b13f",
+     "bytes": 7445
     }
    ],
-   "hash": "2ad705a01fe3"
+   "hash": "bbadc6fdfb9f"
   },
   {
    "id": "kit.record-dialog",
