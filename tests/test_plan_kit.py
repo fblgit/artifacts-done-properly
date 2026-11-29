@@ -87,6 +87,9 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   assert.deepEqual([tf.found.furniture, tf.ops[0].data.geom], [1, {kind: 'point', p: [10000, 20000], rot: 90, size: [1800, 2000]}]); assert.ok(/bed-king/.test(window.Kit.planTrace.prompt(9, 9)));
   await rp.apply([{op: 'add', id: 'rf', data: {type: 'roof', levelId: 'g', geom: {kind: 'polygon', pts: [0, 0, 10000, 0, 10000, 6000, 0, 6000], closed: true}, props: {}}}, {op: 'update', id: top, patch: {props: {finish: 'brick'}}}]);
   const s2 = window.Kit.plan3d.solids(rp); assert.deepEqual([s2.find(x => x.el === 'rf').z, s2.find(x => x.el === 'rf').part, s2.find(x => x.el === top).color], [2700, 'roofs', '#b5654a']);
+  await rp.apply([{op: 'update', id: 'rf', patch: {props: {pitch: 45}}}]);      // a 45 degree gable over 10 x 6 m rises 3 m from the plate; the model is an OBJ in metres
+  const gable = window.Kit.plan3d.solids(rp).find(x => x.tris), o = window.Kit.plan3d.obj(rp);
+  assert.deepEqual([gable.tris.length, Math.round(Math.max(...gable.tris.filter((_, i) => i % 3 === 2)))], [54, 2700 + 200 + 3000]); assert.ok(/^o roofs_rf$/m.test(o) && /^v 10 5\.9 3$/m.test(o) && !/NaN/.test(o));
   // an export imported back: new levels, every element under a new id, the door still on its wall
   const X = window.Kit.planExport, back2 = X.ops(rp, JSON.parse(JSON.stringify(X.data(rp)))), nd = back2.find(o => o.data.type === 'door');
   const nl = rp.levels.size; assert.deepEqual([back2.filter(o => o.in === 'levels').length, back2.length - nl, back2.some(o => o.id === 'dr')], [nl, rp.els.size - 1, false]);      // the malformed doc stays behind assert.ok(back2.some(o => o.id === nd.data.host && o.data.type === 'wall'));

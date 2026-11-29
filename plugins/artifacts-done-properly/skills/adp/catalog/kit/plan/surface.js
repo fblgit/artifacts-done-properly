@@ -130,7 +130,7 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
       const end = v => { asking = null; askBox.replaceChildren(); askBox.onsubmit = null; root.focus(); resolve(v); };
       input.value = value || ''; asking = end; askBox.replaceChildren(el('label', null, label), input, ok, no);
       askBox.onsubmit = e => { e.preventDefault(); end(input.value.trim() || null); }; no.onclick = () => end(null);
-      input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') end(null); }; input.focus();
+      input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') end(null); }; setTimeout(() => input.focus(), 30);      // after the click that asked has finished taking the focus
     });
   }
   const c = {

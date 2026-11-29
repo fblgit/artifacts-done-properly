@@ -7,7 +7,7 @@
  *   wall    {geom: {kind: "segment", a, b}, props: {thickness (150), height}}; bounds: true, so room finders (kit.plan-areas) count it as an edge of a room
  *   door    {geom: {kind: "hosted", at, width (900)}, host: <wall id>, props: {swing: 0 to 3}}; swing picks the hinge end and the side the leaf opens to
  *   window  {geom: {kind: "hosted", at, width (1200)}, host: <wall id>}
- *   roof    {geom: {kind: "polygon", pts, closed: true}, props: {thickness (200), lift (mm above the floor; the level's height when not set)}}; a flat roof, a deck or a slab
+ *   roof    {geom: {kind: "polygon", pts, closed: true}, props: {thickness (200), lift (mm above the floor; the level's height when not set), pitch (degrees; above 0 a gable stands on the plate)}}; a roof, a deck or a slab
  *   stair   {geom: {kind: "polygon", pts: 4 corners, closed: true}, props: {steps, up: 0 | 1}}; treads run across the longer side, the arrow points up the flight
  * A wall's finish (plaster, brick, concrete, wood, stone, glass) is a prop, seen in 3D. Roof (O): click its corners, Enter ends.
  * Tools: Wall (W): click to start, click again for each corner, Enter or double-click ends. Door (D) and Window (N): click a wall to place one centred on the click; with Door, click a door to
@@ -19,7 +19,7 @@
  * @kind      component
  * @group     Plan kit
  * @status    new
- * @version   0.4.0
+ * @version   0.5.0
  * @updated   2026-11-30
  * @summary   Wall, door, window and stair for a plan, each with its tool: walls chained and snapped, doors and windows hosted on a wall with a swing, stairs as treads with an arrow.
  * @tags      plan, floorplan, wall, door, window, stair, building, tool, element type
@@ -32,7 +32,7 @@
  * @tokens    --ink --ink-2 --sunk --bg
  * @globals   none
  * @db        note None of its own: its elements are planEls docs written through kit.plan.
- * @changed   A roof type and tool; a wall's finish.
+ * @changed   A roof type and tool, flat or pitched; a wall's finish.
  */
 (function () {
 'use strict';
@@ -164,9 +164,16 @@ Kit.planSurface.tool({
 });
 
 const roof = P.type({
-  name: 'roof', v: 1, label: 'Roof', geom: 'polygon', outline: true, props: { thickness: { type: 'length', default: 200 }, lift: { type: 'length', default: null, label: 'Height above the floor', min: 0 } },
+  name: 'roof', v: 1, label: 'Roof', geom: 'polygon', outline: true, props: { thickness: { type: 'length', default: 200 }, lift: { type: 'length', default: null, label: 'Height above the floor', min: 0 }, pitch: { type: 'integer', default: 0, label: 'Pitch (degrees, 0 is flat)', min: 0, max: 60 } },
   draw2d: (el, d) => d.svg('polygon', { class: 'kit-pb-roof', points: el.geom.pts.join(' '), 'vector-effect': 'non-scaling-stroke' }),
-  extrude: (el, x) => el.geom.pts.length < 6 ? [] : [{ pts: el.geom.pts, z: (el.props && el.props.lift) ?? x.height, h: (el.props && el.props.thickness) || 200, color: '#8c5a4a', part: 'roofs' }]
+  extrude(el, x) {      // a plate, and over it, when pitched, a gable along the longer side of its bounding box
+    const q = el.geom.pts, p = el.props || {}; if (q.length < 6) return [];
+    const z = p.lift ?? x.height, h = p.thickness || 200, out = [{ pts: q, z, h, color: '#8c5a4a', part: 'roofs' }], pitch = Math.min(60, p.pitch || 0); if (!(pitch > 0)) return out;
+    const [x1, y1, x2, y2] = G.bbox(q), wide = x2 - x1 >= y2 - y1, lo = wide ? [x1, x2] : [y1, y2], ac = wide ? [y1, y2] : [x1, x2], mid = (ac[0] + ac[1]) / 2, top = z + h + Math.tan(pitch * Math.PI / 180) * (ac[1] - ac[0]) / 2;
+    const at = (i, j, up) => wide ? [lo[i], j === 2 ? mid : ac[j], up ? top : z + h] : [j === 2 ? mid : ac[j], lo[i], up ? top : z + h], tri = (...c) => c.flat();
+    const tris = [0, 1].flatMap(j => [tri(at(0, j), at(1, j), at(1, 2, 1)), tri(at(0, j), at(1, 2, 1), at(0, 2, 1))]).concat([0, 1].map(i => tri(at(i, 0), at(i, 1), at(i, 2, 1)))).flat();
+    return out.concat({ tris, color: '#8c5a4a', part: 'roofs' });
+  }
 });
 Kit.planSurface.tool({
   name: 'roof', label: 'Roof', key: 'O', writes: true, hint: 'Click the corners of a roof or a slab, going round it. Enter or double-click ends.',

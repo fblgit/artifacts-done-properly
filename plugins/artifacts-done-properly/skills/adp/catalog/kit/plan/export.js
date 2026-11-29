@@ -10,13 +10,14 @@
  *   Kit.planExport.data(plan) -> {schema: "plan-export/1", plan, levels: [[id, body]], els: [[id, body]]}   everything but the photos, which stay with the page that holds them
  *   Kit.planExport.ops(plan, data) -> ops   the levels and elements of an export as new ones (new ids, hosts kept together), for plan.apply; throws a TypeError when data is not an export
  *   Kit.planExport.save(filename, data) -> Promise   offers the file through the downloads capability, or as a plain download link where the page has none
+ *   With kit.plan-3d loaded, 3D model (OBJ) saves Kit.plan3d.obj(plan): as .obj where the page downloads by itself, as .obj.txt through the downloads capability, which takes no 3D format.
  *   Tool "export" (E): Drawing, Picture, Plan data, and for a viewer who can write, Import plan data. An import is one undo step.
  *
  * @id        kit.plan-export
  * @kind      component
  * @group     Plan kit
  * @status    new
- * @version   0.1.0
+ * @version   0.2.0
  * @updated   2026-11-30
  * @summary   A plan out of the page and back: a level as a standalone SVG or a PNG, the whole plan as JSON, and an import of that JSON as new levels in one undoable step.
  * @tags      plan, floorplan, export, import, svg, png, json, download, print
@@ -27,6 +28,8 @@
  * @config    Kit.planExport.save(filename, data) | the downloads capability, declared as {downloads: true}; without it, a download link
  * @tokens    --ink-2 --f-ui
  * @globals   none
+ * @related   kit.plan-3d
+ * @changed   3D model (OBJ) where kit.plan-3d is loaded.
  * @db        note None of its own: an import writes planLevels and planEls through kit.plan.
  */
 (function () {
@@ -89,6 +92,7 @@ Kit.planSurface.panel({
     const none = () => { c.status('This level is empty: nothing to export.'); return false; };
     btn('Drawing (SVG)', async () => { const t = svg(c.plan, c.levelId); return t ? save(name('svg'), t) : none(); });
     btn('Picture (PNG)', async () => { const b = await png(c.plan, c.levelId); return b ? save(name('png'), b) : none(); });
+    if (Kit.plan3d) btn('3D model (OBJ)', async () => { const dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; return save(name('obj').replace(/-[^-.]*\.obj$/, '.obj') + (dl ? '.txt' : ''), Kit.plan3d.obj(c.plan)); });      // the downloads capability takes no 3D format: saved as text, the .txt comes off
     btn('Plan data (JSON)', () => save(name('json').replace(/-[^-.]*\.json$/, '.json'), JSON.stringify(data(c.plan))));
     if (c.plan.canWrite()) {
       const file = document.createElement('input'); file.type = 'file'; file.accept = '.json,application/json'; file.hidden = true; box.append(file);

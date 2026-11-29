@@ -1,6 +1,6 @@
 # Plan kits: design
 
-Status: nine kits are built (`catalog/kit/plan/`, 2026-11-30): the model, the surface (with dimension lines and two calibrations), the building types (wall, door, window, stair, roof), the trace, rooms with areas and floor finishes, the inspector, furniture, the 3D view, and export and import. All were run on the local emulator. The first version of the trace (walls and names) also ran with Claude on a published page; doors, windows, stairs and rooms have run on the emulator only. On the published page (version 4) the real traced plan was seen with its rooms and areas over the photo, standing in 3D, with the furniture palette and the export panel open; nothing was written there. Editing was exercised with real clicks on a separate private test page holding a throwaway plan: furniture placed and turned, the inspector, a dimension line, a roof, 3D, and the export's save prompt. Square up, a second level and Claude tracing more than walls and names have not run on claude.ai.
+Status: nine kits are built (`catalog/kit/plan/`, 2026-11-30): the model, the surface (with dimension lines and two calibrations), the building types (wall, door, window, stair, roof), the trace, rooms with areas and floor finishes, the inspector, furniture, the 3D view, and export and import. All were run on the local emulator. The first version of the trace (walls and names) also ran with Claude on a published page; doors, windows, stairs and rooms have run on the emulator only. On the published page (version 4) the real traced plan was seen with its rooms and areas over the photo, standing in 3D, with the furniture palette and the export panel open; nothing was written there. Editing was exercised with real clicks on a separate private test page holding a throwaway plan: furniture placed and turned, the inspector, a dimension line, a roof, 3D, and the export's save prompt. Square up on a slanted sheet, stairs, a second level and a pitched roof ran there too. Claude tracing more than walls and names has not run: it needs the owner's consent prompt.
 
 A family of catalog kits for scaled plans: take a floorplan photo, make it a record people and agents edit, measure it, furnish it and show it in 3D. A floorplan is the first use; the core knows nothing about houses.
 
@@ -364,6 +364,8 @@ flowchart LR
 { "at": [5000, 0], "size": [8200, 150], "rot": 0, "z": 0, "h": 2700, "color": "#e9e5dc", "part": "walls" }
 ```
 
+A solid is a box (or a cylinder), a slab over an outline (`pts`), or a list of triangles (`tris`, for a pitched roof). `Kit.plan3d.obj(plan)` writes the same list as an OBJ file.
+
 ```mermaid
 flowchart LR
   E["planEls of every level"] --> X["each type's extrude(el, x)<br/>x: level height, host, guests"]
@@ -412,8 +414,9 @@ Two dimension lines are two separate segments, not the corners of one rectangle:
 | 5, built | `kit.plan-furnish`: the `furniture` type, items and forms, a palette tool, the same in 3D. R turns a selected point element | one addition: the panel registry (the side column) |
 | 7, built | `kit.plan-inspector`: edits any selected element from its geometry and its type's props. Floor finishes in `kit.plan-areas` | no: a panel |
 | 8, built | `kit.plan-export` (SVG, PNG, JSON, import), the `dimension` type and tool, furniture read by the trace where `kit.plan-furnish` is loaded | one addition: `draw2d` gets the plan's units |
-| 9, built | `roof` (a flat roof, deck or slab: a polygon with a thickness and a lift) with its tool, and a wall's `finish` (plaster, brick, concrete, wood, stone, glass), both seen in 3D; roofs have their own switch there, off at first | one addition: a type with `outline: true` is picked by its edge only |
-| later | Pitched roofs, layered walls, a second photo per level. A 3D model file out is not built: the downloads capability takes no 3D format (its list has svg, png, json, pdf, zip and office formats) | not known to need any |
+| 9, built | `roof` (a roof, deck or slab: a polygon with a thickness, a lift and a pitch; above 0 a gable stands on the plate) with its tool, and a wall's `finish` (plaster, brick, concrete, wood, stone, glass), both seen in 3D; roofs have their own switch there, off at first | one addition: a type with `outline: true` is picked by its edge only |
+| 10, built | The model as a Wavefront OBJ (`Kit.plan3d.obj`, metres, y up), offered by Export. The downloads capability takes no 3D format, so there it is saved as `.obj.txt`. A solid may now be a list of triangles | no |
+| later | Hipped roofs, layered walls, a second photo per level | not known to need any |
 | 6, built with slice 1 | `kit.plan-trace`: the Trace button sends the photo to Claude (`sample` with images) and turns its answer into the plan. Needed one generic addition to the surface: a tool with `run` is an action. Brought the `label` type forward from slice 2 for the room names | one addition: action tools |
 
 Slice one is done when, on a scratch artifact with a photographed plan that prints two dimensions:
@@ -447,6 +450,8 @@ Where each stands (2026-11-30):
 | trace, furniture | A test builds a traced bed in mm, turned to the nearest 15 degrees, and drops an item the catalogue does not know. Not run with Claude | unit only |
 | export | The SVG had no class or vector-effect left, and drew as a PNG with walls, openings, furniture in colour, a tinted room, areas and the dimension line. A test imports an export back as new levels with the door on its new wall. The download prompt itself was not exercised (the emulator has no downloads capability) | partial, emulator |
 | live editing | On a private test page (its own db, a throwaway two-room plan written through ArtifactData, which the page drew without a reload), with real clicks: a sofa placed and turned with R, a bed placed, selected and narrowed to 1400 in the inspector, a dimension line reading 4.95 m, a roof whose corners snapped to the wall ends, the room tinted by its finish, all read back from the db. The 3D view showed walls, the window, the door, both pieces and, switched on, the roof. Drawing (SVG) raised the save prompt with the file's name and size; it was cancelled and the status line said so | done, live |
+| live, round two | On the same test page: a stair drawn with two clicks; a sheet drawn slanted (a quadrilateral marked 5 m x 4 m) squared up by four clicks and the typed size, after which it drew as a true rectangle; in 3D a 30 degree gable roof, the stair, and a second level with a brick and a glass wall lifted above the first. The level picker is a native select the test browser could not operate, so switching levels in 2D was not exercised live. This pass found that the size field did not take the focus after the last click; fixed | done, live |
+| OBJ | A test checks the model has an object per element, metres with y up, and no bad number. Not opened in a 3D program | unit only |
 
 Tests follow the repo rule: no more test lines than code lines, and the catalog's existing preview and sample harness before any new one.
 
