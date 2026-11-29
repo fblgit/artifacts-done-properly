@@ -5,32 +5,37 @@
  *
  * What it is: a reader of kit.plan. Rooms are the faces of the graph the bounding elements make (every element whose type has bounds: true, the walls): segments are cut where they cross or
  * touch (within 80 mm), the faces are walked, and the outside of each connected group is dropped. An opening with no wall across it does not close a room.
- *   Kit.planAreas.rooms(plan, levelId) -> [{name, area, gross, pts, at}]
+ *   Kit.planAreas.rooms(plan, levelId) -> [{name, area, gross, pts, at, floor, color}]
  *       gross  mm² to the wall centrelines;  area  mm² inside the walls: gross less half the thickness of each wall along the outline (corners counted once too often, so slightly under)
  *       name   the text of every "label" element inside the room, joined with " / " ("" when none);  pts  the outline, flat;  at  where to write on it (the first label, else the centroid)
  *   Kit.planAreas.mount(box, {plan}) -> {destroy()}   a table: level, room, m², sq ft, a total per level; it redraws when the plan changes
+ *   A room's floor finish: this kit adds a "floor" choice to the label type (wood, tile, stone, carpet, concrete); the areas layer tints the room with it and rooms() returns it with its colour.
+ *       Kit.planAreas.finishes {name: css} holds the colours.
  *   Layers on the surface: "areas" (each room's area under its name, on) and "lengths" (each wall's length along it, off until switched on). Both follow the plan's units.
  *
  * @id        kit.plan-areas
  * @kind      component
  * @group     Plan kit
  * @status    new
- * @version   0.1.0
+ * @version   0.2.0
  * @updated   2026-11-30
  * @summary   The rooms of a plan found from its walls, with each room's area in m² and sq ft, wall lengths on the drawing, and a table of rooms and totals per level; all derived, nothing stored.
  * @tags      plan, floorplan, rooms, area, square metres, square feet, measurements, lengths, table, derived
  * @requires  kit.plan, kit.plan-surface
  * @files     kit/plan/areas.css
- * @provides  Kit.planAreas.rooms, Kit.planAreas.mount
+ * @provides  Kit.planAreas.rooms, Kit.planAreas.mount, Kit.planAreas.finishes
  * @config    Kit.planAreas.rooms(plan, levelId) | returns [{name, area, gross, pts, at}], areas in mm²
  * @config    Kit.planAreas.mount(box, {plan}) | a table of every level's rooms; returns {destroy}
  * @tokens    --ink --ink-2 --rule --accent --panel --f-ui --f-mono
  * @globals   none
  * @db        note None: it reads the plan it is given and writes nothing.
+ * @changed   Rooms take a floor finish from their name's label, drawn as a tint.
  */
 (function () {
 'use strict';
 const Kit = window.Kit, P = Kit.plan, G = P.geo, TOL = 80;
+const finishes = { wood: '#c9a26b', tile: '#cfd6d8', stone: '#a9a39a', carpet: '#9c8fb0', concrete: '#b5b5b0' };
+{ const l = P.typeOf('label'); if (l) P.type({ ...l, props: { ...l.props, floor: { type: 'choice', default: '', label: 'Floor finish', options: [['', 'None'], ...Object.keys(finishes)] } } }); }
 const inside = (p, q) => { let c = false; for (let i = 0, n = q.length, j = n - 2; i < n; j = i, i += 2) if ((q[i + 1] > p[1]) !== (q[j + 1] > p[1]) && p[0] < (q[j] - q[i]) * (p[1] - q[i + 1]) / (q[j + 1] - q[i + 1]) + q[i]) c = !c; return c; };
 const signed = q => { let s = 0; for (let i = 0, n = q.length; i < n; i += 2) s += q[i] * q[(i + 3) % n] - q[(i + 2) % n] * q[i + 1]; return s / 2; };
 function cross(a, b, c, d) {      // where segments ab and cd cross, or null
@@ -80,8 +85,9 @@ function rooms(plan, levelId) {
     for (const f of list.slice(1)) {
       if (f.gross < 300000) continue;
       const mine = labels.filter(l => inside(l.geom.p, f.pts)), n = f.pts.length / 2;
+      const floor = (mine.map(l => (l.props || {}).floor).find(Boolean)) || '';
       let cx = 0, cy = 0; for (let i = 0; i < f.pts.length; i += 2) { cx += f.pts[i] / n; cy += f.pts[i + 1] / n; }
-      out.push({ name: mine.map(l => String((l.props || {}).text || '')).filter(Boolean).join(' / '), area: f.area, gross: f.gross, pts: f.pts, at: mine.length ? mine[0].geom.p : [cx, cy], named: !!mine.length });
+      out.push({ name: mine.map(l => String((l.props || {}).text || '')).filter(Boolean).join(' / '), area: f.area, gross: f.gross, pts: f.pts, at: mine.length ? mine[0].geom.p : [cx, cy], named: !!mine.length, floor, color: finishes[floor] || null });
     }
   }
   return out.sort((x, y) => (!x.name - !y.name) || x.name.localeCompare(y.name) || y.area - x.area);      // named rooms first
@@ -111,8 +117,8 @@ function mount(box, { plan } = {}) {
 Kit.planSurface.layer({
   name: 'areas', label: 'Areas',
   draw(c) {
-    const size = Math.max(260, c.px(11));
-    return c.svg('g', { class: 'kit-pa-areas' }, rooms(c.plan, c.levelId).map(r => Object.assign(c.svg('text', { x: r.at[0], y: r.at[1] + (r.named ? size * 1.5 : 0), 'font-size': size, 'text-anchor': 'middle', 'dominant-baseline': 'middle' }), { textContent: P.fmtArea(r.area, c.display()) })));
+    const size = Math.max(260, c.px(11)), list = rooms(c.plan, c.levelId);
+    return c.svg('g', { class: 'kit-pa-areas' }, [...list.filter(r => r.color).map(r => c.svg('polygon', { points: r.pts.join(' '), fill: r.color, 'fill-opacity': 0.4 })), ...list.map(r => Object.assign(c.svg('text', { x: r.at[0], y: r.at[1] + (r.named ? size * 1.5 : 0), 'font-size': size, 'text-anchor': 'middle', 'dominant-baseline': 'middle' }), { textContent: P.fmtArea(r.area, c.display()) }))]);
   }
 });
 Kit.planSurface.layer({
@@ -130,6 +136,6 @@ Kit.planSurface.layer({
   }
 });
 
-Kit.planAreas = { rooms, mount };
+Kit.planAreas = { rooms, mount, finishes };
 })();
 /* /part:page.script.kit.plan-areas */

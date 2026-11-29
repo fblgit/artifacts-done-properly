@@ -1,8 +1,8 @@
 # Plan kits: design
 
-Status: five kits are built (`catalog/kit/plan/`, 2026-11-30): the model, the surface, the building types (wall, door, window, stair), the trace, and rooms with areas. All were run on the local emulator. The first version of the trace (walls and names) also ran with Claude on a published page; doors, windows, stairs and rooms have run on the emulator only. 3D and furnishing are design only.
+Status: eight kits are built (`catalog/kit/plan/`, 2026-11-30): the model, the surface, the building types (wall, door, window, stair), the trace, rooms with areas and floor finishes, the inspector, furniture, and the 3D view. All were run on the local emulator. The first version of the trace (walls and names) also ran with Claude on a published page; doors, windows, stairs and rooms have run on the emulator only. The inspector, furniture and 3D have run on the emulator only.
 
-A family of catalog kits for scaled plans: take a floorplan photo, make it a record people and agents edit, measure it, and later show it in 3D and furnish it. A floorplan is the first use; the core knows nothing about houses.
+A family of catalog kits for scaled plans: take a floorplan photo, make it a record people and agents edit, measure it, furnish it and show it in 3D. A floorplan is the first use; the core knows nothing about houses.
 
 ## Criteria
 
@@ -14,6 +14,7 @@ A family of catalog kits for scaled plans: take a floorplan photo, make it a rec
 | C4 | Generic, dynamic, flexible: not one house, not only houses | owner's steering |
 | C5 | YAGNI: build the first slice only | owner's steering |
 | C6 | Later slices extend, nothing is rebuilt | owner's steering |
+| C7 | A full suite: home and interior design, floorplan, furniture, elements, 2D and a 3D view | owner's goal, 2026-11-30 |
 
 ## What the code does today, and what follows from it
 
@@ -31,15 +32,14 @@ A family of catalog kits for scaled plans: take a floorplan photo, make it a rec
 
 ```mermaid
 flowchart TB
-  subgraph later["Later slices: each is a registration or a reader"]
-    T3["kit.plan-3d<br/>adapter to layout.viewer3d"]
-    FU["kit.plan-furnish<br/>item types and a picker"]
-  end
   subgraph s1["Built"]
+    T3["kit.plan-3d<br/>solids from each type's extrude, shown in layout.viewer3d"]
+    FU["kit.plan-furnish<br/>type furniture, items and forms, palette tool"]
+    IN["kit.plan-inspector<br/>a form from geom and the type's props"]
     P["kit.plan<br/>model, ops, history, type registry, geometry, units<br/>no DOM"]
-    S["kit.plan-surface<br/>world-to-screen, pan, zoom, underlay, snap<br/>registries: tools and layers; tools: select, calibrate, measure; type: label"]
+    S["kit.plan-surface<br/>world-to-screen, pan, zoom, underlay, snap<br/>registries: tools, layers and panels; tools: select, calibrate, measure, name; type: label"]
     B["kit.plan-building<br/>types and tools: wall, door, window, stair"]
-    AR["kit.plan-areas<br/>rooms from the wall graph, areas, wall lengths, table<br/>derived, nothing stored"]
+    AR["kit.plan-areas<br/>rooms from the wall graph, areas, floor finishes, wall lengths, table<br/>derived, nothing stored"]
     TR["kit.plan-trace<br/>action: Trace; photo to Claude, answer to plan"]
   end
   CL["Claude<br/>sample with images"]
@@ -60,13 +60,16 @@ flowchart TB
   AR --> S
   FU --> P
   FU --> S
+  IN --> P
+  IN --> S
+  T3 -.-> AR
   TR --> P
   TR --> S
   TR --> B
   TR --> CL
 ```
 
-The fixed core is small: `kit.plan` owns the record and the only write path; `kit.plan-surface` owns the screen. Neither names a wall. Everything a house needs arrives through two registries.
+The fixed core is small: `kit.plan` owns the record and the only write path; `kit.plan-surface` owns the screen. Neither names a wall. Everything a house needs arrives through registries: element types in the model; tools, layers and panels on the surface.
 
 ### The six seams
 
@@ -196,7 +199,7 @@ Kit.plan.type({
   name: 'wall', v: 1, label: 'Wall', geom: 'segment',
   props: { thickness: { type: 'length', default: 150 }, height: { type: 'length', default: null } },
   draw2d(el, d) {},            // -> SVG node; d {svg(tag, attrs, kids), px(n) -> mm under n screen px, seg, selected}; colours come from CSS
-  extrude(el, ctx) {},         // optional -> three.js object; ctx {THREE, mat, level}; read only by kit.plan-3d
+  extrude(el, x) {},           // optional -> [solid], plain data in mm, no three.js; x {height, host, guests}; read by kit.plan-3d
   migrate(el, fromV) {}        // optional -> el at the current v
 });
 ```
@@ -218,15 +221,23 @@ Layer, in `kit.plan-surface`: something drawn over the elements from the plan as
 Kit.planSurface.layer({ name: 'areas', label: 'Areas', on: true, draw(c) {} });   // -> SVG node or null, on every repaint
 ```
 
-A type may carry flags other kits read. `bounds: true` (the wall has it) says the element is an edge of a room.
+Panel, in `kit.plan-surface`: a node for the side column, or null. The column shows only while a panel has something:
+
+```js
+Kit.planSurface.panel({ name: 'inspector', show(c) {} });   // c is the tool context; c.tool is the current tool's name
+```
+
+A type may carry flags other kits read. `bounds: true` (the wall has it) says the element is an edge of a room. `opening: {sill, head}` (door, window) says how it cuts the wall it sits on. A prop spec may carry `label`, `options` (for `choice` and `color`), `min`, `max` and `hidden`; the inspector builds its form from them.
 
 Mounts:
 
 ```js
 const plan = await Kit.plan.open({ col, planId, names });  // -> {doc, levels, underlays, els, problems, list, seg, apply, undo, redo, on(fn) -> off, canWrite}
-Kit.planSurface.mount(box, { plan, levelId, tools: ['select', 'wall', 'door', 'window', 'stair', 'measure', 'calibrate', 'trace'], assets });
+Kit.planSurface.mount(box, { plan, levelId, tools: ['select', 'wall', 'door', 'window', 'stair', 'furniture', 'label', 'measure', 'calibrate', 'trace'], assets });
 Kit.planAreas.mount(tableBox, { plan });                 // every level's rooms in m² and sq ft, with totals
-Kit.planAreas.rooms(plan, levelId);                      // -> [{name, area, gross, pts, at}], mm²
+Kit.planAreas.rooms(plan, levelId);                      // -> [{name, area, gross, pts, at, floor, color}], mm²
+Kit.plan3d.mount(box3d, { plan });                       // layout.viewer3d must be loaded; follows the plan
+Kit.plan3d.solids(plan);                                 // -> [solid + {levelId, base, el}], no three.js
 ```
 
 ## Flows
@@ -329,6 +340,38 @@ flowchart LR
   N --> V
 ```
 
+## Furniture, inspector and 3D
+
+**Furniture** is one element type and data. An item is a catalogue row; how a kind of item looks, in 2D and in 3D, is its form. 38 items in 7 groups and 12 forms come with the kit; a page adds its own with `Kit.planFurnish.item` and `Kit.planFurnish.form`. An element whose item the page does not know is still drawn, as a box of its size.
+
+```json
+{ "type": "furniture", "levelId": "l0", "geom": { "kind": "point", "p": [7000, 3000], "rot": 90, "size": [1800, 2050] },
+  "props": { "item": "bed-king", "name": "", "h": null, "color": "" }, "host": null, "z": 1 }
+```
+
+**A room's finish** is a prop of the label that names it (`props.floor`: wood, tile, stone, carpet, concrete). `kit.plan-areas` adds that prop to the label type, tints the room with it and returns it from `rooms()`.
+
+**The inspector** knows no type either. Its form is the element's geometry (a segment's length, a hosted element's width and position, a point's size and turn, a polygon's area) and then the props its type declares. Each committed field is one `apply`, so one undo step.
+
+**3D** is a reader. Each type says what it is in 3D as plain boxes and slabs in millimetres; `kit.plan-3d` collects them, and only its `mount` touches three.js.
+
+```json
+{ "at": [5000, 0], "size": [8200, 150], "rot": 0, "z": 0, "h": 2700, "color": "#e9e5dc", "part": "walls" }
+```
+
+```mermaid
+flowchart LR
+  E["planEls of every level"] --> X["each type's extrude(el, x)<br/>x: level height, host, guests"]
+  R["Kit.planAreas.rooms"] --> SL["one slab per closed room, in its finish"]
+  X --> SO["Kit.plan3d.solids<br/>plain data, mm"]
+  SL --> SO
+  SO --> M["Kit.plan3d.mount<br/>meshes, scaled to fit, one group per level"]
+  M --> V["layout.viewer3d<br/>orbit, lift levels apart, switch parts"]
+  PL["plan.on"] -.->|rebuild| M
+```
+
+A wall is cut around what sits on it: full height between openings, a sill under and a head over each, from the guest type's `opening`. A level stands at its `elevation`, or on the level below when it has none.
+
 ## Calibration
 
 Generic, two levels:
@@ -344,10 +387,12 @@ Two dimension lines are two separate segments, not the corners of one rectangle:
 | Slice | Adds | Touches the core? |
 |---|---|---|
 | 1, built | `kit.plan`, `kit.plan-surface` (select, calibrate, measure, underlay, snap to end, axis and grid), `kit.plan-building` with `wall` | builds it |
-| 2, built except two items | `door`, `window`, `stair` types and their tools. Still to do: a tool for `label` (the type is built), four-corner calibration | no: registrations. Hosted elements needed two surface behaviours: they slide along their host, and they are deleted with it |
+| 2, built except one item | `door`, `window`, `stair` types and their tools, and the Name tool for `label`. Still to do: four-corner calibration | no: registrations. Hosted elements needed two surface behaviours: they slide along their host, and they are deleted with it |
 | 3, built | `kit.plan-areas`: rooms found from the wall graph, areas, wall lengths and a table. Derived, never stored | one addition: the layer registry |
-| 4 | `kit.plan-3d`: walks levels and calls each type's `extrude`, returns `layout.viewer3d`'s `model` | no: a reader |
-| 5 | `kit.plan-furnish`: item types (`point` with `size`), a picker, and the same in 3D | no: registrations |
+| 4, built | `kit.plan-3d`: walks levels, collects each type's `extrude` solids, shows them in `layout.viewer3d` | no: a reader. `extrude` returns data, not three.js objects |
+| 5, built | `kit.plan-furnish`: the `furniture` type, items and forms, a palette tool, the same in 3D. R turns a selected point element | one addition: the panel registry (the side column) |
+| 7, built | `kit.plan-inspector`: edits any selected element from its geometry and its type's props. Floor finishes in `kit.plan-areas` | no: a panel |
+| later | Export (SVG, PNG, JSON), four-corner calibration, furniture read by the trace, stored dimension lines, roofs | not known to need any |
 | 6, built with slice 1 | `kit.plan-trace`: the Trace button sends the photo to Claude (`sample` with images) and turns its answer into the plan. Needed one generic addition to the surface: a tool with `run` is an action. Brought the `label` type forward from slice 2 for the room names | one addition: action tools |
 
 Slice one is done when, on a scratch artifact with a photographed plan that prints two dimensions:
@@ -369,9 +414,13 @@ Where each stands (2026-11-30):
 | 3 | A wall written from outside the page appeared without a reload, on one open page, on the emulator | partial |
 | 4 | A dragged wall end was undone and redone, read back from the emulator's db | done, emulator |
 | 5 | An element of type `spaceship` drew as a placeholder and kept its props; a malformed one was left out | done, emulator |
-| 6 | `adp_catalog.py` passes, 144 entries; `tools/roundtrip.py` passes; `tests/test_plan_kit.py` passes | done |
+| 6 | `adp_catalog.py` passes, 148 entries; `tools/roundtrip.py` passes; `tests/test_plan_kit.py` passes | done |
 | 7 | The whole Trace path ran on the emulator with a stand-in answer in Claude's place: 6 walls, 2 doors, 1 window, 1 stair and 3 names landed on the photo. With Claude, on the published page, the first version traced a first-floor photo: 46 walls, all orthogonal, and all 10 room names, with the scale read from both printed dimensions (19.50 and 19.99 mm per px). How closely the walls sit on the photo was not inspected, and doors, windows and stairs have not been traced by Claude yet | partial, live (read from the db) |
 | rooms | On that traced plan the table read BATH 5 4.49 m² (48.4 sq ft) and GUEST ROOM 19.60 m² (211.0 sq ft), with the areas drawn in the rooms and wall lengths along the walls. A test checks a 10 × 6 m box split in two: 24 and 36 m² gross | done, emulator |
+| inspector | Selecting a door showed Width, From wall start and Swing; a table's width typed as 1400 and its colour set to blue were written and redrawn | done, emulator |
+| furniture | The palette listed 38 items; a bed, a sofa, a table and a toilet were placed by click; R turned the last one to 90 (read from the db) | done, emulator |
+| finishes | A label's `floor` set to wood tinted its room on the plan | done, emulator |
+| 3D | The traced rooms stood up: 6 walls with a door opening and a window pane, a stair of steps, 4 pieces of furniture, 2 room slabs; readouts 2 rooms, 24.09 m². A test checks the solids: a wall cut in three by a door, a turned bed's headboard, a slab per room. Two levels stacked, and the view following a 2D edit, were not exercised | partial, emulator |
 
 Tests follow the repo rule: no more test lines than code lines, and the catalog's existing preview and sample harness before any new one.
 

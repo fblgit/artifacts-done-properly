@@ -10,13 +10,14 @@
  *   stair   {geom: {kind: "polygon", pts: 4 corners, closed: true}, props: {steps, up: 0 | 1}}; treads run across the longer side, the arrow points up the flight
  * Tools: Wall (W): click to start, click again for each corner, Enter or double-click ends. Door (D) and Window (N): click a wall to place one centred on the click; with Door, click a door to
  * turn its swing. Stair (S): click two opposite corners. Drag any of them with Select; a door or window slides along its wall.
+ * For a 3D reader each type has extrude(el, x) -> solids (x: {height (the level's), host, guests}); a wall is cut around what sits on it, by that type's opening {sill, head} in mm.
  * Kit.planBuilding holds the registered types {wall, door, window, stair}, and opening(host, at, width) -> the [a, b] of a hosted span.
  *
  * @id        kit.plan-building
  * @kind      component
  * @group     Plan kit
  * @status    new
- * @version   0.2.0
+ * @version   0.3.0
  * @updated   2026-11-30
  * @summary   Wall, door, window and stair for a plan, each with its tool: walls chained and snapped, doors and windows hosted on a wall with a swing, stairs as treads with an arrow.
  * @tags      plan, floorplan, wall, door, window, stair, building, tool, element type
@@ -29,7 +30,7 @@
  * @tokens    --ink --ink-2 --sunk --bg
  * @globals   none
  * @db        note None of its own: its elements are planEls docs written through kit.plan.
- * @changed   Doors, windows and stairs join the wall.
+ * @changed   Every type has extrude for a 3D reader; a door's swing is a choice.
  */
 (function () {
 'use strict';
@@ -46,11 +47,25 @@ const gap = (d, s, f) => { const t = thick(d.host) / 2 + 12; return d.svg('polyg
 const wall = P.type({
   name: 'wall', v: 1, label: 'Wall', geom: 'segment', bounds: true,
   props: { thickness: { type: 'length', default: 150 }, height: { type: 'length', default: null } },
-  draw2d: (el, d) => line(d.svg, el.geom.a, el.geom.b, thick(el), 'kit-pb-wall')
+  draw2d: (el, d) => line(d.svg, el.geom.a, el.geom.b, thick(el), 'kit-pb-wall'),
+  extrude(el, x) {      // full height between the openings, a sill under and a head over each
+    const f = frame([el.geom.a, el.geom.b]), t = thick(el), H = (el.props && el.props.height) || x.height, rot = Math.atan2(f.u[1], f.u[0]) * 180 / Math.PI, out = [];
+    const piece = (from, to, z, h) => { if (to - from > 1 && h > 1) out.push({ at: add(el.geom.a, f.u, (from + to) / 2), size: [to - from, t], rot, z, h, color: '#e9e5dc', part: 'walls' }); };
+    let at = -t / 2;
+    for (const g of x.guests.filter(g => (P.typeOf(g.type) || {}).opening).sort((p, q) => p.geom.at - q.geom.at)) {
+      const o = P.typeOf(g.type).opening, a = Math.max(at, g.geom.at), b = Math.min(f.w, g.geom.at + g.geom.width); if (b <= a) continue;
+      piece(at, a, 0, H); piece(a, b, 0, o.sill); piece(a, b, o.head, H - o.head); at = b;
+    }
+    piece(at, f.w + t / 2, 0, H); return out;
+  }
 });
+// a door leaf or a pane of glass, standing in its opening
+const pane = (el, x, depth, color, opacity) => { if (!x.host) return []; const s = opening(x.host, el.geom.at, el.geom.width), f = frame(s), o = P.typeOf(el.type).opening;
+  return [{ at: add(s[0], f.u, f.w / 2), size: [f.w, depth], rot: Math.atan2(f.u[1], f.u[0]) * 180 / Math.PI, z: o.sill, h: o.head - o.sill, color, opacity, part: 'openings' }]; };
 
 const door = P.type({
-  name: 'door', v: 1, label: 'Door', geom: 'hosted', props: { swing: { type: 'integer', default: 0 } },
+  name: 'door', v: 1, label: 'Door', geom: 'hosted', opening: { sill: 0, head: 2100 }, extrude: (el, x) => pane(el, x, 40, '#b98a55'),
+  props: { swing: { type: 'choice', default: 0, options: [[0, 'Hinge at start, one side'], [1, 'Hinge at end, one side'], [2, 'Hinge at start, other side'], [3, 'Hinge at end, other side']] } },
   draw2d(el, d) {
     const s = d.seg; if (!s) return null;
     const f = frame(s), sw = (el.props && el.props.swing) || 0, hinge = s[sw & 1], other = s[1 - (sw & 1)], tip = add(hinge, f.n, (sw & 2 ? -1 : 1) * f.w);
@@ -61,7 +76,7 @@ const door = P.type({
 });
 
 const windowT = P.type({
-  name: 'window', v: 1, label: 'Window', geom: 'hosted', props: {},
+  name: 'window', v: 1, label: 'Window', geom: 'hosted', props: {}, opening: { sill: 900, head: 2100 }, extrude: (el, x) => pane(el, x, 30, '#9cc4e4', 0.45),
   draw2d(el, d) {
     const s = d.seg; if (!s) return null;
     const f = frame(s), t = thick(d.host) / 2;
@@ -70,18 +85,27 @@ const windowT = P.type({
   }
 });
 
+function flight(el) {
+  const q = el.geom.pts; if (q.length !== 8) return null;
+  let c = [[q[0], q[1]], [q[2], q[3]], [q[4], q[5]], [q[6], q[7]]];
+  if (G.dist(c[0], c[1]) < G.dist(c[1], c[2])) c = [c[1], c[2], c[3], c[0]];      // c0 to c1 is the flight
+  return { c, n: Math.max(2, Math.min(60, (el.props && el.props.steps) || 12)), f: frame([c[0], c[1]]), side: [c[3][0] - c[0][0], c[3][1] - c[0][1]] };
+}
 const stair = P.type({
   name: 'stair', v: 1, label: 'Stair', geom: 'polygon', props: { steps: { type: 'integer', default: 12 }, up: { type: 'integer', default: 0 } },
   draw2d(el, d) {
-    const q = el.geom.pts; if (q.length !== 8) return null;
-    let c = [[q[0], q[1]], [q[2], q[3]], [q[4], q[5]], [q[6], q[7]]];
-    if (G.dist(c[0], c[1]) < G.dist(c[1], c[2])) c = [c[1], c[2], c[3], c[0]];      // c0 to c1 is the flight
-    const n = Math.max(2, Math.min(60, (el.props && el.props.steps) || 12)), f = frame([c[0], c[1]]), side = [c[3][0] - c[0][0], c[3][1] - c[0][1]], kids = [d.svg('polygon', { class: 'kit-pb-stair', points: q.join(' '), 'vector-effect': 'non-scaling-stroke' })];
+    const q = el.geom.pts, fl = flight(el); if (!fl) return null;
+    const { c, n, f, side } = fl, kids = [d.svg('polygon', { class: 'kit-pb-stair', points: q.join(' '), 'vector-effect': 'non-scaling-stroke' })];
     for (let i = 1; i < n; i++) { const p = add(c[0], f.u, f.w * i / n); kids.push(thin(d.svg, p, [p[0] + side[0], p[1] + side[1]])); }
     let a = [c[0][0] + side[0] / 2, c[0][1] + side[1] / 2], b = add(a, f.u, f.w); if (el.props && el.props.up) [a, b] = [b, a];
     const dir = frame([a, b]), tip = add(b, dir.u, -f.w / n / 2), h = Math.min(f.w / n, 300);
     kids.push(thin(d.svg, add(a, dir.u, f.w / n / 2), tip), thin(d.svg, tip, add(add(tip, dir.u, -h), dir.n, h / 2)), thin(d.svg, tip, add(add(tip, dir.u, -h), dir.n, -h / 2)));
     return d.svg('g', null, kids);
+  },
+  extrude(el, x) {      // solid steps rising along the flight
+    const fl = flight(el); if (!fl) return [];
+    const { c, n, f, side } = fl, mid = [c[0][0] + side[0] / 2, c[0][1] + side[1] / 2], rot = Math.atan2(f.u[1], f.u[0]) * 180 / Math.PI;
+    return Array.from({ length: n }, (_, i) => ({ at: add(mid, f.u, f.w * (i + 0.5) / n), size: [f.w / n, Math.hypot(side[0], side[1])], rot, z: 0, h: x.height * ((el.props && el.props.up) ? n - i : i + 1) / n, color: '#cdbfa6', part: 'stairs' }));
   }
 });
 

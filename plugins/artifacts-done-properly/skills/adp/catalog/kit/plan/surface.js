@@ -15,6 +15,8 @@
  *       A tool with run(c) is an action: its button calls run and the current tool stays (kit.plan-trace's Trace is one).
  *   Kit.planSurface.layer({name, label, on, draw(c)}) -> the layer, frozen: something drawn over the elements from the plan as it is now (room areas, wall lengths). draw returns an SVG node
  *       or null and is called on every repaint; each layer gets a toggle on the bar, on unless on: false. The bar also has the units of the plan (m, mm, ft-in), kept in the plan doc.
+ *   Kit.planSurface.panel({name, show(c)}) -> the panel, frozen: show returns a Node to put in the side column, or null for nothing now (an inspector shows for a selection, a
+ *       palette for its tool). c.tool is the current tool's name. The column appears only while some panel has something to show.
  *   It registers one element type of its own, "label": {geom: {kind: "point", p}, props: {text, size (mm, default 300)}}, a name written on the plan.
  *   Kit.planSurface.mount(box, {plan, levelId, tools, assets, assetUrl, grid}) -> {setLevel(id), setTool(name), fit(), destroy()}
  *       tools     the names on the bar, in order (default: every registered tool)
@@ -23,6 +25,7 @@
  *   An underlay shows the asset named in its doc, or src: the relative path of an image published with the page. The foot counts the docs kit.plan left out, with their codes.
  *   A type's draw2d(el, d) gets d {svg, px, seg ([a, b] of a segment or hosted element), selected, host (the body of the element it sits on, or null)}.
  *   Deleting an element also deletes what sits on it; dragging a hosted element slides it along its host.
+ *   The Name tool (L) writes a label. R turns the selected elements that have a direction a quarter turn (Shift R: 15 degrees).
  *   Keyboard: the tools' own keys, Escape cancels, Enter ends a chain, Delete removes the selection, Cmd or Ctrl Z undoes (with Shift: redoes), + and - zoom, 0 fits.
  *   Pointer: wheel zooms at the cursor; drag with the middle button, with Space held, or on empty space with Select, pans.
  *
@@ -30,17 +33,18 @@
  * @kind      component
  * @group     Plan kit
  * @status    new
- * @version   0.2.0
+ * @version   0.3.0
  * @updated   2026-11-30
  * @summary   A pan and zoom drawing surface in millimetres over a photo underlay, with snapping, selection, undo and a registry of tools; Select, Calibrate and Measure built in.
  * @tags      plan, floorplan, surface, svg, zoom, pan, snap, underlay, calibrate, measure, tools
  * @requires  kit.plan
  * @files     kit/plan/surface.css
- * @provides  Kit.planSurface.tool, Kit.planSurface.tools, Kit.planSurface.layer, Kit.planSurface.layers, Kit.planSurface.mount
+ * @provides  Kit.planSurface.tool, Kit.planSurface.tools, Kit.planSurface.layer, Kit.planSurface.layers, Kit.planSurface.panel, Kit.planSurface.panels, Kit.planSurface.mount
  * @config    Kit.planSurface.mount(box, opts) | plan (from Kit.plan.open), levelId, tools [names], assets (the capability or null), assetUrl(id), grid (mm); returns {setLevel, setTool, fit, destroy}
  * @config    Kit.planSurface.tool(def) | name, label, key, writes, hint, down, move, up, done, cancel (each gets (e, c)), or run(c) for an action
  * @config    Kit.planSurface.layer(def) | name, label, on (default true), draw(c) -> SVG node or null
- * @config    markup | div.kit-ps > div.kit-ps-bar + div.kit-ps-stage (div.kit-ps-under + svg.kit-ps-svg) + div.kit-ps-foot; give .kit-ps a height (--kit-ps-h, default 620px)
+ * @config    Kit.planSurface.panel(def) | name, show(c) -> Node or null
+ * @config    markup | div.kit-ps > div.kit-ps-bar + div.kit-ps-main (div.kit-ps-stage (div.kit-ps-under + svg.kit-ps-svg) + aside.kit-ps-side) + div.kit-ps-foot; give .kit-ps a height (--kit-ps-h, default 620px)
  * @tokens    --bg --panel --sunk --ink --ink-2 --rule --accent --danger --f-ui --f-mono --kit-ps-h?
  * @globals   none
  * @db        note None of its own: it reads and writes through the plan it is given (kit.plan).
@@ -52,7 +56,8 @@ const Kit = window.Kit = window.Kit || { version: '0.1.0' };
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs, kids) => { const n = document.createElementNS(NS, tag); for (const k in attrs) if (attrs[k] != null) n.setAttribute(k, attrs[k]); if (kids) n.append(...kids); return n; };
 const el = (tag, cls, txt, attrs) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
-const tools = new Map(), layers = new Map();
+const tools = new Map(), layers = new Map(), panels = new Map();
+const panel = def => { if (!def || !def.name || typeof def.show !== 'function') throw new TypeError('Kit.planSurface.panel needs a name and show(c)'); const x = Object.freeze({ ...def }); panels.set(x.name, x); return x; };
 const layer = def => { if (!def || !def.name || typeof def.draw !== 'function') throw new TypeError('Kit.planSurface.layer needs a name and draw(c)'); const l = Object.freeze({ label: def.name, on: true, ...def }); layers.set(l.name, l); return l; };
 const tool = def => { if (!def || !def.name) throw new TypeError('Kit.planSurface.tool needs a name'); const t = Object.freeze({ label: def.name, ...def }); tools.set(t.name, t); return t; };
 const shift = (g, dx, dy) => g.kind === 'segment' ? { a: [g.a[0] + dx, g.a[1] + dy], b: [g.b[0] + dx, g.b[1] + dy] }
@@ -63,10 +68,10 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
   const hidden = new Set([...layers.values()].filter(l => !l.on).map(l => l.name));      // the layers this mount has switched off
   let level = levelId || null, cur = null, ghost = null, pan = null, space = false, raf = 0, asking = null, fitted = false;
   const root = el('div', 'kit-ps', null, { tabindex: '0' }), bar = el('div', 'kit-ps-bar', null, { role: 'toolbar', 'aria-label': 'Plan tools' });
-  const stage = el('div', 'kit-ps-stage'), under = el('div', 'kit-ps-under'), foot = el('div', 'kit-ps-foot');
+  const stage = el('div', 'kit-ps-stage'), under = el('div', 'kit-ps-under'), foot = el('div', 'kit-ps-foot'), main = el('div', 'kit-ps-main'), side = el('aside', 'kit-ps-side', null, { 'aria-label': 'Details' });
   const gEls = svg('g'), gLay = svg('g', { class: 'kit-ps-layers' }), gSel = svg('g'), gPre = svg('g'), world = svg('g', null, [gEls, gLay, gSel, gPre]), sv = svg('svg', { class: 'kit-ps-svg', role: 'img', 'aria-label': 'Plan' }, [world]);
   const statusEl = el('span', 'kit-ps-status'), bad = el('span', 'kit-ps-bad'), where = el('span', 'kit-ps-where'), askBox = el('form', 'kit-ps-ask'), empty = el('div', 'kit-ps-empty');
-  stage.append(under, sv, empty); foot.append(statusEl, askBox, bad, where); root.append(bar, stage, foot); box.append(root);
+  stage.append(under, sv, empty); foot.append(statusEl, askBox, bad, where); main.append(stage, side); root.append(bar, main, foot); box.append(root);
 
   const px = n => n / view.k, display = () => (plan.doc || {}).display || 'm';
   const status = t => { statusEl.textContent = t || (cur && cur.hint) || ''; };
@@ -125,6 +130,7 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
     get levelId() { return level; },
     preview(node) { gPre.replaceChildren(...(node ? [node] : [])); },
     ghost(m) { ghost = m; draw(); },
+    get tool() { return cur ? cur.name : null; },
     selection: () => [...sel], select(ids) { sel.clear(); ids.forEach(i => sel.add(i)); draw(); }
   };
 
@@ -148,6 +154,7 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
       if (b.geom.kind === 'segment') for (const q of s) marks.push(svg('circle', { class: 'kit-ps-handle', cx: q[0], cy: q[1], r: px(5), 'vector-effect': 'non-scaling-stroke' }));
     }
     gEls.replaceChildren(...els); gSel.replaceChildren(...marks);
+    paintSide();
     gLay.replaceChildren(...[...layers.values()].filter(l => !hidden.has(l.name)).map(l => { try { return l.draw(c); } catch (e) { return null; } }).filter(Boolean));
     const seen = new Set();
     for (const [id, u] of plan.list('underlays', level)) {
@@ -162,6 +169,13 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
     bad.textContent = codes.length ? `${codes.length} left out: ${[...new Set(codes)].join(', ')}` : '';
     paintBar();
     if (!fitted && plan.doc) { fitted = true; fit(); }      // once per level, never under a drawing in progress
+  }
+  // the side column: every registered panel that has something to show now; rebuilt only when its key changes, so typing in it is not interrupted
+  let sideKey = null;
+  function paintSide() {
+    const key = JSON.stringify([cur && cur.name, [...sel], [...sel].map(id => plan.els.get(id)), display(), plan.canWrite()]); if (key === sideKey) return; sideKey = key;
+    const kids = [...panels.values()].map(x => { try { return x.show(c); } catch (e) { return null; } }).filter(Boolean);
+    side.replaceChildren(...kids); side.hidden = !kids.length; main.toggleAttribute('data-side', !!kids.length);
   }
   function fit() {
     const pts = [];
@@ -181,7 +195,7 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
   function setTool(name) {
     const t = tools.get(name); if (!t) return;
     if (cur && cur.cancel) cur.cancel(c);
-    cur = t; c.s = {}; c.preview(null); ghost = null; status(); draw();
+    cur = t; c.s = {}; c.preview(null); ghost = null; status(); barKey = ''; draw();
   }
   const btn = (label, title, fn, attrs) => { const b = el('button', 'kit-ps-btn', label, { type: 'button', title, ...attrs }); b.onclick = () => { fn(); root.focus(); }; return b; };
   let barKey = '';
@@ -248,6 +262,10 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
     else if ((k === 'Delete' || k === 'Backspace') && sel.size) {      // what sits on a removed element goes with it
       for (const [id, b] of plan.els) if (b.host && sel.has(b.host)) sel.add(id);
       apply([...sel].map(id => ({ op: 'remove', id }))); sel.clear();
+    }
+    else if (k.toLowerCase() === 'r' && sel.size) {      // turn what has a direction: a quarter turn, or 15 degrees with Shift
+      const ops = [...sel].map(id => [id, plan.els.get(id)]).filter(([, b]) => b && b.geom.kind === 'point').map(([id, b]) => ({ op: 'update', id, patch: { geom: { rot: (((b.geom.rot || 0) + (e.shiftKey ? 15 : 90)) % 360) } } }));
+      if (ops.length) apply(ops);
     }
     else if (k === '+' || k === '=') zoom(1.25); else if (k === '-') zoom(1 / 1.25); else if (k === '0') fit();
     else { const t = shown().find(t => t.key && t.key.toLowerCase() === k.toLowerCase()); if (!t) return; if (t.run) t.run(c); else setTool(t.name); }
@@ -326,6 +344,11 @@ Kit.plan.type({
   draw2d: (b, d) => Object.assign(d.svg('text', { class: 'kit-ps-label', x: b.geom.p[0], y: b.geom.p[1], 'font-size': Math.max((b.props || {}).size || 300, d.px(9)), 'text-anchor': 'middle', 'dominant-baseline': 'middle' }), { textContent: String((b.props || {}).text || '').slice(0, 80) })
 });
 
-Kit.planSurface = { tool, tools: () => [...tools.values()], layer, layers: () => [...layers.values()], mount, shift };
+tool({
+  name: 'label', label: 'Name', key: 'L', writes: true, hint: 'Click where the name goes, then type it. A name inside a room names the room.',
+  async down(e, c) { const p = c.snap(c.world(e)), text = await c.ask('Name', ''); if (text) c.apply([{ op: 'add', data: { type: 'label', levelId: c.levelId, geom: { kind: 'point', p }, props: { text: text.slice(0, 60) }, host: null, z: 2 } }]); }
+});
+
+Kit.planSurface = { tool, tools: () => [...tools.values()], layer, layers: () => [...layers.values()], panel, panels: () => [...panels.values()], mount, shift };
 })();
 /* /part:page.script.kit.plan-surface */

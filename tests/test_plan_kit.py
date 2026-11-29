@@ -1,4 +1,4 @@
-"""kit.plan in node with a stand-in db: the write path, the checks, undo, snapshot docs and the geometry; kit.plan-trace's build; kit.plan-areas' rooms (docs/plan-kits.md).
+"""kit.plan in node with a stand-in db: the write path, the checks, undo, snapshot docs and the geometry; kit.plan-trace's build; kit.plan-areas' rooms; kit.plan-3d's solids (docs/plan-kits.md).
 Skipped when node is not on PATH."""
 import os
 import shutil
@@ -8,6 +8,7 @@ import unittest
 PLAN_JS = os.path.join(os.path.dirname(__file__), '..', 'plugins', 'artifacts-done-properly', 'skills', 'adp', 'catalog', 'kit', 'plan', 'plan.js')
 TRACE_JS = os.path.join(os.path.dirname(PLAN_JS), 'trace.js')
 AREAS_JS = os.path.join(os.path.dirname(PLAN_JS), 'areas.js')
+MORE_JS = [os.path.join(os.path.dirname(PLAN_JS), n) for n in ('building.js', 'furnish.js', 'view3d.js', 'inspector.js')]
 
 HARNESS = r"""
 const assert = require('assert'); global.window = {}; require(process.argv[1]); const P = window.Kit.plan;
@@ -48,7 +49,7 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   assert.equal(P.parseLen('10716'), 10716); assert.equal(P.parseLen('10.716 m'), 10716); assert.equal(Math.round(P.parseLen("35'-2\"")), 10719); assert.equal(P.parseLen('long'), null);
   assert.equal(P.fmt(19432, 'm'), '19.43 m'); assert.equal(P.fmt(10716, 'ft-in'), "35'-2\""); assert.equal(P.fmtArea(12e6, 'm'), '12 m²');
   // a model's answer, coordinates 0 to 1000 across a 1000 x 2000 px photo: 500 px = 10000 mm across, 1000 px = 20000 mm down
-  window.Kit.planSurface = {tool() {}, layer() {}}; require(process.argv[2]); require(process.argv[3]);
+  window.Kit.planSurface = {tool() {}, layer() {}, panel() {}}; require(process.argv[2]); require(process.argv[3]);
   const t = window.Kit.planTrace.build({dimensions: [{mm: 10000, a: [100, 50], b: [600, 52]}, {mm: 20000, a: [900, 100], b: [901, 600]}, {mm: -1, a: [0, 0], b: [9, 9]}],
     walls: [{a: [100, 100], b: [600, 101], t: 8}, {a: [601, 100.5], b: [600, 600]}, {a: [1, 2]}, {a: [100, 100], b: [100.2, 100.1]}],
     doors: [{p: [350, 102], w: 45}, {p: [300, 400], w: 45}], windows: [{p: [601, 350]}], stairs: [{a: [200, 200], b: [300, 400], steps: 14}], labels: [{text: ' LIVING ', p: [350, 350]}, {text: 7, p: [1, 1]}]},
@@ -68,6 +69,16 @@ const tick = () => new Promise(r => setTimeout(r, 5));
     {op: 'add', data: {type: 'label', levelId: 'g', geom: {kind: 'point', p: [2000, 3000]}, props: {text: 'KITCHEN'}}}]);
   const rs = window.Kit.planAreas.rooms(rp, 'g');
   assert.deepEqual(rs.map(r => [r.name, r.gross / 1e6]), [['KITCHEN', 24], ['', 36]]); assert.equal(rs[0].area / 1e6, 24 - 20 * 0.1);      // 20 m of outline, half of 200 mm lost along it
+  // 3D: each type's own extrude, as plain solids. A door cuts its wall in three; a bed is a base, a mattress and a headboard; each room gets a slab
+  for (const f of process.argv.slice(4)) require(f);
+  const top = [...rp.els].find(([, b]) => b.geom.b && b.geom.b[0] === 10000 && b.geom.b[1] === 0)[0];
+  await rp.apply([{op: 'add', id: 'dr', data: {type: 'door', levelId: 'g', geom: {kind: 'hosted', at: 1000, width: 900}, host: top}},
+    {op: 'add', id: 'bed', data: {type: 'furniture', levelId: 'g', geom: {kind: 'point', p: [7000, 3000], rot: 90, size: [1800, 2050]}, props: {item: 'bed-king'}}}]);
+  const so = window.Kit.plan3d.solids(rp), of = id => so.filter(x => x.el === id);
+  assert.deepEqual(of(top).map(x => [x.size[0], x.z, x.h]), [[1100, 0, 2700], [900, 2100, 600], [8200, 0, 2700]]);
+  assert.deepEqual([of('dr')[0].at, of('dr')[0].h, of('bed').length, so.filter(x => x.part === 'floors').length], [[1450, 0], 2100, 3, 2]);
+  assert.deepEqual(of('bed')[2].at.map(Math.round), [7985, 3000]);                                          // the headboard, turned a quarter with the bed
+  assert.deepEqual(window.Kit.planInspector.fields(rp.els.get('dr'), P.typeOf('door')).map(f => f.key), ['width', 'at', 'props.swing']);
   console.log('ok');
 })().catch(e => { console.error(e); process.exit(1); });
 """
@@ -76,7 +87,7 @@ const tick = () => new Promise(r => setTimeout(r, 5));
 @unittest.skipUnless(shutil.which('node'), 'node is not on PATH')
 class PlanKit(unittest.TestCase):
     def test_model(self):
-        r = subprocess.run(['node', '-e', HARNESS, os.path.abspath(PLAN_JS), os.path.abspath(TRACE_JS), os.path.abspath(AREAS_JS)], capture_output=True, text=True, encoding='utf-8')
+        r = subprocess.run(['node', '-e', HARNESS, os.path.abspath(PLAN_JS), os.path.abspath(TRACE_JS), os.path.abspath(AREAS_JS)] + [os.path.abspath(p) for p in MORE_JS], capture_output=True, text=True, encoding='utf-8')
         self.assertEqual(r.stdout.strip(), 'ok', r.stderr)
 
 

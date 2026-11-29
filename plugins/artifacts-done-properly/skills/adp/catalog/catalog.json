@@ -2,7 +2,7 @@
  "schema": "kit-catalog/2",
  "url": "https://claude.ai/artifact/78c81bkKeRVaSUxXPVcVLX",
  "ver": "",
- "built": "2026-11-29T18:09:38Z",
+ "built": "2026-11-29T18:26:35Z",
  "entries": [
   {
    "id": "runtime.adp",
@@ -4004,7 +4004,7 @@
     "derived"
    ],
    "status": "new",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "requires": [
     "kit.plan",
     "kit.plan-surface"
@@ -4012,15 +4012,16 @@
    "globals": [],
    "provides": [
     "Kit.planAreas.rooms",
-    "Kit.planAreas.mount"
+    "Kit.planAreas.mount",
+    "Kit.planAreas.finishes"
    ],
    "main": "kit/plan/areas.js",
    "files": [
     {
      "path": "kit/plan/areas.js",
      "role": "script",
-     "sha256": "7e990d4526469f2463eb8c560b39044b0cda738c5bb66c10cff3346da942b5a4",
-     "bytes": 9864
+     "sha256": "e38c1ee205691a936ae29d80b28c2818313dfe923dfd3f2287c485f62d6a172b",
+     "bytes": 10819
     },
     {
      "path": "kit/plan/areas.css",
@@ -4029,7 +4030,7 @@
      "bytes": 1224
     }
    ],
-   "hash": "54b3dcf8d0fa"
+   "hash": "5dc3ee5f64bc"
   },
   {
    "id": "kit.plan-building",
@@ -4049,7 +4050,7 @@
     "element type"
    ],
    "status": "new",
-   "version": "0.2.0",
+   "version": "0.3.0",
    "requires": [
     "kit.plan",
     "kit.plan-surface"
@@ -4067,8 +4068,8 @@
     {
      "path": "kit/plan/building.js",
      "role": "script",
-     "sha256": "19df91d74d875553cae7bf177c72a28ad62575369a60d337a3a98515596dce81",
-     "bytes": 10068
+     "sha256": "1a96dd9237821b6ae400876e3fd8ea29ea76e272b42a65dd52d3c561e02b9d73",
+     "bytes": 12506
     },
     {
      "path": "kit/plan/building.css",
@@ -4077,7 +4078,101 @@
      "bytes": 575
     }
    ],
-   "hash": "035379f392cc"
+   "hash": "db3411431740"
+  },
+  {
+   "id": "kit.plan-furnish",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan furniture",
+   "summary": "Furniture and fittings for a plan: a catalogue of real-size items by room, a palette tool to place and turn them, a 2D symbol and 3D solids per form, and a registry to add items and forms.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "furniture",
+    "interior",
+    "decorator",
+    "bed",
+    "sofa",
+    "table",
+    "kitchen",
+    "bathroom",
+    "palette",
+    "catalogue"
+   ],
+   "status": "new",
+   "version": "0.1.0",
+   "requires": [
+    "kit.plan",
+    "kit.plan-surface"
+   ],
+   "globals": [],
+   "provides": [
+    "Kit.planFurnish.item",
+    "Kit.planFurnish.items",
+    "Kit.planFurnish.form",
+    "Kit.planFurnish.colors",
+    "Kit.planFurnish.furniture"
+   ],
+   "main": "kit/plan/furnish.js",
+   "files": [
+    {
+     "path": "kit/plan/furnish.js",
+     "role": "script",
+     "sha256": "b47db13a4c887c7a5630db7fd9d6dcabbb7a10ec22898165beb9a5b90cfad3f3",
+     "bytes": 12664
+    },
+    {
+     "path": "kit/plan/furnish.css",
+     "role": "style",
+     "sha256": "9643894da32b9d34d2b5f5974c289b21559cc57425551f9f6a49e4a20c701e87",
+     "bytes": 1251
+    }
+   ],
+   "hash": "cd301ac279e4"
+  },
+  {
+   "id": "kit.plan-inspector",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan inspector",
+   "summary": "A properties panel for the selected plan element, built from its geometry and the props its type declares: lengths, widths, positions, turns, texts and choices, each edit one undo step.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "inspector",
+    "properties",
+    "form",
+    "selection",
+    "edit",
+    "dimensions"
+   ],
+   "status": "new",
+   "version": "0.1.0",
+   "requires": [
+    "kit.plan",
+    "kit.plan-surface"
+   ],
+   "globals": [],
+   "provides": [
+    "Kit.planInspector.fields"
+   ],
+   "main": "kit/plan/inspector.js",
+   "files": [
+    {
+     "path": "kit/plan/inspector.js",
+     "role": "script",
+     "sha256": "c8dc9d0148fc7760a2f974905cae9a3f01d079e82e838f555e572936fc19acb0",
+     "bytes": 7156
+    },
+    {
+     "path": "kit/plan/inspector.css",
+     "role": "style",
+     "sha256": "6264e75a7a5d16e0b9a6e340747065e2b4cc457e86453e05645020551f7f1375",
+     "bytes": 962
+    }
+   ],
+   "hash": "6684bd5c88be"
   },
   {
    "id": "kit.plan",
@@ -4144,7 +4239,7 @@
     "tools"
    ],
    "status": "new",
-   "version": "0.2.0",
+   "version": "0.3.0",
    "requires": [
     "kit.plan"
    ],
@@ -4154,6 +4249,8 @@
     "Kit.planSurface.tools",
     "Kit.planSurface.layer",
     "Kit.planSurface.layers",
+    "Kit.planSurface.panel",
+    "Kit.planSurface.panels",
     "Kit.planSurface.mount"
    ],
    "main": "kit/plan/surface.js",
@@ -4161,17 +4258,17 @@
     {
      "path": "kit/plan/surface.js",
      "role": "script",
-     "sha256": "b167c1642bffe226f2023e48b7ad89caa81f594f02f2742f9332c6fb0ec6d885",
-     "bytes": 27436
+     "sha256": "e718857d919ad1f46fab727245db5da939833f630c81b2f913210eeda81e3f47",
+     "bytes": 29931
     },
     {
      "path": "kit/plan/surface.css",
      "role": "style",
-     "sha256": "9b69479268204f8e901ba6e2deba27666b6a6a5fbf5acc9444f70edbeb84b4f4",
-     "bytes": 3420
+     "sha256": "f66eb94cfadb027fb7ba506f512fb9029b483d4c6e43631f572c52877c9cb9e7",
+     "bytes": 4000
     }
    ],
-   "hash": "69334cba89eb"
+   "hash": "1097711e072d"
   },
   {
    "id": "kit.plan-trace",
@@ -4215,6 +4312,45 @@
     }
    ],
    "hash": "df73c8ce3ba3"
+  },
+  {
+   "id": "kit.plan-3d",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan in 3D",
+   "summary": "A plan in 3D: every level's walls with their door and window openings, stairs, furniture and room floors, built from each element type's own extrude and kept in step with the 2D plan.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "3d",
+    "three.js",
+    "walls",
+    "extrude",
+    "levels",
+    "furniture",
+    "viewer"
+   ],
+   "status": "new",
+   "version": "0.1.0",
+   "requires": [
+    "kit.plan",
+    "layout.viewer3d"
+   ],
+   "globals": [],
+   "provides": [
+    "Kit.plan3d.solids",
+    "Kit.plan3d.mount"
+   ],
+   "main": "kit/plan/view3d.js",
+   "files": [
+    {
+     "path": "kit/plan/view3d.js",
+     "role": "script",
+     "sha256": "5e596d9af0567c13920b2bb308799cd9172f148889f277209b84def2b7f07210",
+     "bytes": 7327
+    }
+   ],
+   "hash": "2ad705a01fe3"
   },
   {
    "id": "kit.record-dialog",

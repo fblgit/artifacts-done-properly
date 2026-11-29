@@ -1,7 +1,7 @@
 /* part:page.style.kit.plan-surface */
 /* kit.plan-surface: .kit-ps (the root, as tall as --kit-ps-h, default 620px) > .kit-ps-bar (toolbar of .kit-ps-group) + .kit-ps-stage (.kit-ps-under images, .kit-ps-svg) + .kit-ps-foot.
    In the svg: .kit-ps-unknown (an element with no registered type), .kit-ps-hl and .kit-ps-handle (selection), .kit-ps-rule and .kit-ps-rule-t (measure and calibrate). */
-.kit-ps { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: var(--kit-ps-h, 620px); min-width: 0; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden;
+.kit-ps { container-type: inline-size; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: var(--kit-ps-h, 620px); min-width: 0; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden;
   background: var(--panel); color: var(--ink); font: 13px/1.4 var(--f-ui); }
 .kit-ps:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .kit-ps-bar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
@@ -12,6 +12,11 @@
 .kit-ps-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 .kit-ps-btn:focus-visible, .kit-ps-level:focus-visible, .kit-ps-ask input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .kit-ps-fade { width: 80px; accent-color: var(--accent); }
+.kit-ps-main { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+.kit-ps-main[data-side] { grid-template-columns: minmax(0, 1fr) 250px; }
+.kit-ps-side { border-left: 1px solid var(--rule); overflow: auto; padding: 10px; display: grid; gap: 14px; align-content: start; }
+.kit-ps-side[hidden] { display: none; }
+@container (max-width: 640px) { .kit-ps-main[data-side] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 40%); } .kit-ps-side { border-left: 0; border-top: 1px solid var(--rule); } }
 .kit-ps-stage { position: relative; overflow: hidden; background: var(--sunk, var(--bg)); touch-action: none; cursor: crosshair; }
 .kit-ps-under, .kit-ps-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .kit-ps-under img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; user-select: none; }
