@@ -1,0 +1,73 @@
+"""kit.plan in node with a stand-in db: the write path, the checks, undo, snapshot docs and the geometry; kit.plan-trace's build (docs/plan-kits.md).
+Skipped when node is not on PATH."""
+import os
+import shutil
+import subprocess
+import unittest
+
+PLAN_JS = os.path.join(os.path.dirname(__file__), '..', 'plugins', 'artifacts-done-properly', 'skills', 'adp', 'catalog', 'kit', 'plan', 'plan.js')
+TRACE_JS = os.path.join(os.path.dirname(PLAN_JS), 'trace.js')
+
+HARNESS = r"""
+const assert = require('assert'); global.window = {}; require(process.argv[1]); const P = window.Kit.plan;
+const store = {}, subs = [];                      // {collection: {id: body}}, as the db: update merges objects and replaces arrays
+const merge = (a, b) => { const o = {...a}; for (const k in b) o[k] = b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && o[k] ? merge(o[k], b[k]) : b[k]; return o; };
+const snap = n => ({docs: Object.entries(store[n] || {}).map(([id, d]) => ({id, exists: true, data: () => d}))});
+const fire = () => subs.forEach(f => f());
+const col = n => ({
+  doc: id => ({ set: async d => { (store[n] = store[n] || {})[id] = d; fire(); }, update: async d => { store[n][id] = merge(store[n][id], d); fire(); }, delete: async () => { delete store[n][id]; fire(); },
+                onSnapshot: next => { const f = () => { const d = (store[n] || {})[id]; next({id, exists: !!d, data: () => d}); }; subs.push(f); f(); return () => {}; } }),
+  where: () => ({ onSnapshot: next => { const f = () => next(snap(n)); subs.push(f); f(); return () => {}; } }) });
+const tick = () => new Promise(r => setTimeout(r, 5));
+(async () => {
+  P.type({name: 'wall', geom: 'segment'});
+  const plan = await P.open({col, planId: 'p1'});
+  await plan.apply([{op: 'add', in: 'plans', id: 'p1', data: {schema: 'plan/1', display: 'm'}}, {op: 'add', in: 'levels', id: 'l0', data: {name: 'G'}}]);
+  const wall = {type: 'wall', levelId: 'l0', geom: {kind: 'segment', a: [0, 0], b: [4000, 0]}, props: {thickness: 150, future: 1}};
+  await plan.apply([{op: 'add', id: 'w1', data: wall}, {op: 'add', id: 'x1', data: {...wall, type: 'spaceship'}}]);
+  assert.equal(store.planEls.w1.planId, 'p1'); assert.equal(store.planEls.x1.type, 'spaceship');           // an unknown type is kept
+  const codes = ops => { try { plan.apply(ops); } catch (e) { return e.problems.map(p => p.code).join(); } };
+  assert.equal(codes([{op: 'add', data: {...wall, geom: {kind: 'segment', a: [0, 0]}}}]), 'BAD_GEOM');
+  assert.equal(codes([{op: 'add', data: {...wall, levelId: 'nope'}}]), 'UNKNOWN_LEVEL');
+  assert.equal(codes([{op: 'add', data: {...wall, geom: {kind: 'hosted', at: 100, width: 900}, host: 'gone'}}]), 'MISSING_HOST');
+  assert.equal(codes([{op: 'update', id: 'never', patch: {}}]), 'BAD_OP');
+  await plan.apply([{op: 'add', id: 'd1', data: {...wall, type: 'door', geom: {kind: 'hosted', at: 1000, width: 900}, host: 'w1'}}]);
+  assert.deepEqual(plan.seg(plan.els.get('d1')), [[1000, 0], [1900, 0]]);
+  assert.equal(codes([{op: 'remove', id: 'w1'}]), 'MISSING_HOST');                                       // a host with a guest stays
+  await plan.apply([{op: 'update', id: 'w1', patch: {geom: {b: [5000, 0]}}}]);                           // a patch names only what changes
+  assert.deepEqual(store.planEls.w1.geom, {kind: 'segment', a: [0, 0], b: [5000, 0]}); assert.equal(store.planEls.w1.props.future, 1);
+  plan.undo(); await tick(); assert.deepEqual(store.planEls.w1.geom.b, [4000, 0]);
+  plan.redo(); await tick(); assert.deepEqual(store.planEls.w1.geom.b, [5000, 0]);
+  store.planEls.agent = {planId: 'p1', levelId: 'l0', type: 'wall', geom: {kind: 'segment', a: [0, 'x'], b: [1, 1]}}; fire(); await tick();   // a doc an agent wrote
+  assert.equal(plan.problems.get('els/agent'), 'BAD_GEOM'); assert.ok(!plan.list('els', 'l0').some(([id]) => id === 'agent')); assert.equal(plan.list('els', 'l0').length, 3);
+  store.plans.p1 = {schema: 'plan/2'}; fire(); await tick(); assert.equal(codes([{op: 'remove', id: 'x1'}]), 'NEWER_SCHEMA');
+  const H = P.geo.H.fit([100, 100], [600, 100], [0, 0], [10716, 0]), back = P.geo.H.apply(P.geo.H.inv(H), [10716, 0]);
+  assert.deepEqual(P.geo.H.apply(H, [600, 100]).map(Math.round), [10716, 0]); assert.deepEqual(back.map(Math.round), [600, 100]);
+  assert.equal(P.geo.area([0, 0, 4000, 0, 4000, 3000, 0, 3000]), 12e6); assert.equal(P.geo.len({kind: 'polygon', pts: [0, 0, 3000, 0, 3000, 4000]}), 7000);
+  assert.equal(P.parseLen('10716'), 10716); assert.equal(P.parseLen('10.716 m'), 10716); assert.equal(Math.round(P.parseLen("35'-2\"")), 10719); assert.equal(P.parseLen('long'), null);
+  assert.equal(P.fmt(19432, 'm'), '19.43 m'); assert.equal(P.fmt(10716, 'ft-in'), "35'-2\""); assert.equal(P.fmtArea(12e6, 'm'), '12 m²');
+  // a model's answer, coordinates 0 to 1000 across a 1000 x 2000 px photo: 500 px = 10000 mm across, 1000 px = 20000 mm down
+  window.Kit.planSurface = {tool() {}}; require(process.argv[2]);
+  const t = window.Kit.planTrace.build({dimensions: [{mm: 10000, a: [100, 50], b: [600, 52]}, {mm: 20000, a: [900, 100], b: [901, 600]}, {mm: -1, a: [0, 0], b: [9, 9]}],
+    walls: [{a: [100, 100], b: [600, 101], t: 8}, {a: [601, 100.5], b: [600, 600]}, {a: [1, 2]}, {a: [100, 100], b: [100.2, 100.1]}], labels: [{text: ' LIVING ', p: [350, 350]}, {text: 7, p: [1, 1]}]},
+    {w: 1000, h: 2000, H: [10, 0, 0, 0, 10, 0, 0, 0, 1], levelId: 'l0', underlayId: 'u1'});
+  assert.deepEqual(t.found, {dimensions: 2, walls: 2, labels: 1}); assert.deepEqual(t.H, [20, 0, -2000, 0, 20, -4000, 0, 0, 1]);
+  const [u, w1, w2, lb] = t.ops; assert.equal(u.in, 'underlays');
+  assert.deepEqual(w1.data.geom, {kind: 'segment', a: [0, 0], b: [10000, 0]}); assert.equal(w1.data.props.thickness, 150);   // squared, on the grid, t 8 px = 160 mm
+  assert.deepEqual(w2.data.geom, {kind: 'segment', a: [10000, 0], b: [10000, 20000]});                                        // its end welded to the first wall's
+  assert.deepEqual([lb.data.props.text, lb.data.geom.p], ['LIVING', [5000, 10000]]);
+  assert.equal(window.Kit.planTrace.build({walls: 'x'}, {w: 9, h: 9, H: [10, 0, 0, 0, 10, 0, 0, 0, 1]}).notes.length, 1);
+  console.log('ok');
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+
+
+@unittest.skipUnless(shutil.which('node'), 'node is not on PATH')
+class PlanKit(unittest.TestCase):
+    def test_model(self):
+        r = subprocess.run(['node', '-e', HARNESS, os.path.abspath(PLAN_JS), os.path.abspath(TRACE_JS)], capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(r.stdout.strip(), 'ok', r.stderr)
+
+
+if __name__ == '__main__':
+    unittest.main()

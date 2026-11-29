@@ -2,7 +2,7 @@
  "schema": "kit-catalog/2",
  "url": "https://claude.ai/artifact/78c81bkKeRVaSUxXPVcVLX",
  "ver": "",
- "built": "2026-11-23T21:26:00Z",
+ "built": "2026-11-29T17:12:46Z",
  "entries": [
   {
    "id": "runtime.adp",
@@ -3984,6 +3984,176 @@
     }
    ],
    "hash": "b8341400f6b0"
+  },
+  {
+   "id": "kit.plan-building",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan building types",
+   "summary": "The wall element type and the Wall tool for a plan: centreline segments with a thickness in millimetres, drawn chained and snapped.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "wall",
+    "building",
+    "tool",
+    "element type"
+   ],
+   "status": "new",
+   "version": "0.1.0",
+   "requires": [
+    "kit.plan",
+    "kit.plan-surface"
+   ],
+   "globals": [],
+   "provides": [
+    "Kit.planBuilding.wall"
+   ],
+   "main": "kit/plan/building.js",
+   "files": [
+    {
+     "path": "kit/plan/building.js",
+     "role": "script",
+     "sha256": "b87db76b09db21f2862ddaaaa3924c0eb7a52b052e95ba89ac6bd1d61f1e1bf4",
+     "bytes": 2932
+    }
+   ],
+   "hash": "de0bd998fb9a"
+  },
+  {
+   "id": "kit.plan",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan model",
+   "summary": "The record of a scaled plan in millimetres: levels, underlays and one doc per element, a checked write path with undo, and a registry of element types.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "model",
+    "millimetres",
+    "levels",
+    "elements",
+    "registry",
+    "undo",
+    "geometry",
+    "measure"
+   ],
+   "status": "new",
+   "version": "0.1.0",
+   "requires": [],
+   "globals": [],
+   "provides": [
+    "Kit.plan.type",
+    "Kit.plan.typeOf",
+    "Kit.plan.types",
+    "Kit.plan.open",
+    "Kit.plan.geo",
+    "Kit.plan.fmt",
+    "Kit.plan.fmtArea",
+    "Kit.plan.parseLen",
+    "Kit.plan.Refused",
+    "Kit.plan.newId"
+   ],
+   "main": "kit/plan/plan.js",
+   "files": [
+    {
+     "path": "kit/plan/plan.js",
+     "role": "script",
+     "sha256": "8c42fb6f8be96a2bfd94a485841173fce1087e7fa8157dacdad8ea4725b2eb90",
+     "bytes": 15959
+    }
+   ],
+   "hash": "7306c93c491e"
+  },
+  {
+   "id": "kit.plan-surface",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan surface",
+   "summary": "A pan and zoom drawing surface in millimetres over a photo underlay, with snapping, selection, undo and a registry of tools; Select, Calibrate and Measure built in.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "surface",
+    "svg",
+    "zoom",
+    "pan",
+    "snap",
+    "underlay",
+    "calibrate",
+    "measure",
+    "tools"
+   ],
+   "status": "new",
+   "version": "0.1.0",
+   "requires": [
+    "kit.plan"
+   ],
+   "globals": [],
+   "provides": [
+    "Kit.planSurface.tool",
+    "Kit.planSurface.tools",
+    "Kit.planSurface.mount"
+   ],
+   "main": "kit/plan/surface.js",
+   "files": [
+    {
+     "path": "kit/plan/surface.js",
+     "role": "script",
+     "sha256": "28dfc42d6e4768bb03c3889567fb4763ba6d7dcd37f3dc80b84f590c326d6c25",
+     "bytes": 24782
+    },
+    {
+     "path": "kit/plan/surface.css",
+     "role": "style",
+     "sha256": "1f00b8d2276b8888231aa042de076c82f2ce9bf148c5c7453e4a2a72cd5f6a87",
+     "bytes": 3379
+    }
+   ],
+   "hash": "cb7d6493367b"
+  },
+  {
+   "id": "kit.plan-trace",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan trace",
+   "summary": "A Trace button for a plan surface: Claude reads the photo under a level and returns dimensions, walls and room names, which become a calibrated, editable plan in one undoable step.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "trace",
+    "photo",
+    "vision",
+    "claude",
+    "sample",
+    "ingest",
+    "calibrate",
+    "walls"
+   ],
+   "status": "new",
+   "version": "0.1.0",
+   "requires": [
+    "kit.plan",
+    "kit.plan-surface",
+    "kit.plan-building"
+   ],
+   "globals": [],
+   "provides": [
+    "Kit.planTrace.prompt",
+    "Kit.planTrace.build",
+    "Kit.planTrace.run",
+    "Kit.planTrace.ask"
+   ],
+   "main": "kit/plan/trace.js",
+   "files": [
+    {
+     "path": "kit/plan/trace.js",
+     "role": "script",
+     "sha256": "95527c2cb6b8ba79be0cb6892761bd78c04c57ad935a8b6cc864714f6c481d66",
+     "bytes": 9193
+    }
+   ],
+   "hash": "fe646b0116be"
   },
   {
    "id": "kit.record-dialog",

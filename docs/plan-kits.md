@@ -1,6 +1,6 @@
 # Plan kits: design
 
-Status: design only. No kit code exists yet. Date: 2026-11-29.
+Status: slice one and the trace are built (`catalog/kit/plan/`, 2026-11-30) and were run on the local emulator; the trace ran there with a stand-in answer, not with Claude. Other slices are design only.
 
 A family of catalog kits for scaled plans: take a floorplan photo, make it a record people and agents edit, measure it, and later show it in 3D and furnish it. A floorplan is the first use; the core knows nothing about houses.
 
@@ -23,7 +23,7 @@ A family of catalog kits for scaled plans: take a floorplan photo, make it a rec
 | `kit.canvas` is in screen pixels, zoom 0.15 to 4, with a fixed set of element types and its geometry private to the factory (`kit/canvas.js:9,244`) | A sibling kit, not an extension. A plan needs real units and open types; neither fits without rewriting the canvas. |
 | `kit.view-registry` registers by name, the same name replaces, a problem is a typed code, and a missing renderer draws a designed empty state (`kit/view-registry.js`) | The element-type registry and the tool registry copy that contract. No second view registry: a plan view is an ordinary mount that a page may also register with `Kit.views`. |
 | `layout.viewer3d` takes `model(ctx) -> {group, parts, readouts}` and owns camera, sidebar, theme and three.js loading (`kit/layout/viewer3d.js`) | 3D is an adapter that returns that `model`. No new viewer. |
-| `kit.store` needs the `htm-preact` global; `viewer3d` and `view-registry` are plain DOM (`kit/store.js:31,58`) | Plan kits are plain DOM and take a db adapter `{col, put, upd, del, newId}`. `Kit.db.create` already has that shape, so `kit.store` is `@optional`, not `@requires`. |
+| `kit.store` needs the `htm-preact` global; `viewer3d` and `view-registry` are plain DOM (`kit/store.js:31,58`) | Plan kits are plain DOM and take `col(name)`, a function that returns a db collection. `kit.plan` keeps its own one-write-per-doc queue and makes its own ids, so `kit.store` is not needed at all. |
 | An extra kit has no update path: a new version of an installed extra is held, never applied (`docs/kit-json.md`, "Update") | These kits go in the base catalog (`catalog/kit/plan/`). A family that grows by slices cannot live where updates are refused. See open question Q1. |
 | Capabilities: `assets` stores an uploaded image and serves it at `/_blob/<id>`; `sample` with `images: true` lets the page ask Claude about an image | The underlay photo is an asset, its id kept in a db doc. Tracing by the page itself is possible later with `sample`. |
 
@@ -131,7 +131,13 @@ Underlay, `planUnderlays/<id>`. `H` is a row-major 3×3 homography; a two-point 
 
 ```json
 { "planId": "p1", "levelId": "l0", "asset": "9f2c…", "w": 900, "h": 1280,
-  "H": [21.4, 0, -3100, 0, 21.4, -2600, 0, 0, 1], "opacity": 0.5, "locked": true }
+  "H": [21.4, 0, -3100, 0, 21.4, -2600, 0, 0, 1], "opacity": 0.6 }
+```
+
+`asset` is an assets id. `src` may stand in its place: the relative path of an image published with the page.
+
+```json
+{ "planId": "p1", "levelId": "l0", "src": "plans/ground.jpg", "w": 900, "h": 1280, "H": [10, 0, 0, 0, 10, 0, 0, 0, 1] }
 ```
 
 Element, `planEls/<id>`. A wall, then a door hosted on it (the door is a later slice; its doc already fits):
@@ -166,7 +172,7 @@ Ops, the argument of `Kit.plan.apply(ops, {record})`. One call is one undo step:
   { "op": "remove", "id": "e2" } ]
 ```
 
-A patch names only what changes; the rest of `geom` stays. `apply` checks every op before writing any. Refusal codes: `BAD_GEOM`, `MISSING_HOST`, `UNKNOWN_LEVEL`, `NEWER_SCHEMA`, `READ_ONLY`. An unknown `type` is not refused: it is kept and drawn from its `geom` as a dashed placeholder, so a page with fewer kits never damages a record made with more.
+A patch names only what changes; the rest of `geom` stays. `apply` checks every op before writing any. Refusal codes: `BAD_OP`, `BAD_GEOM`, `MISSING_HOST`, `UNKNOWN_LEVEL`, `NEWER_SCHEMA`, `READ_ONLY`. An unknown `type` is not refused: it is kept and drawn from its `geom` as a dashed placeholder, so a page with fewer kits never damages a record made with more.
 
 ## Registries
 
@@ -176,7 +182,7 @@ Element type, in `kit.plan`. The same name replaces; the value returned is froze
 Kit.plan.type({
   name: 'wall', v: 1, label: 'Wall', geom: 'segment',
   props: { thickness: { type: 'length', default: 150 }, height: { type: 'length', default: null } },
-  draw2d(el, ctx) {},          // -> SVG node; ctx {svg(tag, attrs), px(mm), tok(name), selected}
+  draw2d(el, d) {},            // -> SVG node; d {svg(tag, attrs, kids), px(n) -> mm under n screen px, seg, selected}; colours come from CSS
   extrude(el, ctx) {},         // optional -> three.js object; ctx {THREE, mat, level}; read only by kit.plan-3d
   migrate(el, fromV) {}        // optional -> el at the current v
 });
@@ -188,14 +194,15 @@ Tool, in `kit.plan-surface`:
 Kit.planSurface.tool({
   name: 'wall', label: 'Wall', key: 'W', icon,
   down(e, ctx) {}, move(e, ctx) {}, up(e, ctx) {}, cancel(ctx) {}
-  // ctx {plan, level, world(e) -> [x, y] mm, snap(pt) -> pt, preview(node), apply(ops)}
+  // c {plan, levelId, s, world(e) -> [x, y] mm, snap(p, {from, skip}) -> p, px, svg, preview(node), ghost(map), apply(ops),
+  //    hit(p), selection(), select(ids), underlay(), ask(label, value), status(text), display()}
 });
 ```
 
 Mounts:
 
 ```js
-const plan = await Kit.plan.open({ db, planId, names });   // -> {levels, els(levelId), apply, undo, redo, on(fn) -> off, measure, canWrite}
+const plan = await Kit.plan.open({ col, planId, names });  // -> {doc, levels, underlays, els, problems, list, seg, apply, undo, redo, on(fn) -> off, canWrite}
 Kit.planSurface.mount(box, { plan, levelId, tools: ['select', 'calibrate', 'measure', 'wall'], assets });
 ```
 
@@ -213,7 +220,7 @@ sequenceDiagram
   U->>S: drop the photo
   S->>A: upload(blob)
   A-->>S: {id, url}
-  S->>D: set planUnderlays (asset, w, h, H = identity)
+  S->>D: set planUnderlays (asset, w, h, H = 10 mm per px)
   U->>S: calibrate: two points and a length
   S->>D: update planUnderlays.H
   U->>G: "trace this level"
@@ -227,6 +234,34 @@ sequenceDiagram
 ```
 
 The agent reads the photo in pixels and converts with `H`, so what it writes is already millimetres. A house of about 60 walls is two ArtifactData batches (50 writes each). The person drawing the walls with the wall tool is the same flow without the agent.
+
+Trace, as built (`kit.plan-trace`): the person adds the photo and presses Trace; the kit does the rest.
+
+```mermaid
+sequenceDiagram
+  actor U as Person
+  participant S as kit.plan-surface
+  participant T as kit.plan-trace
+  participant C as Claude (sample, images)
+  participant P as kit.plan
+  U->>S: Add photo, then Trace
+  S->>T: run(c)
+  T->>S: image(underlay)
+  T->>C: the photo and the prompt
+  C-->>T: {dimensions, walls, labels}, coordinates 0 to 1000
+  T->>T: build: scale per axis, square, weld, grid, drop bad entries
+  T->>P: apply([underlay H, walls, labels]), one undo step
+  P-->>S: redraw
+  S-->>U: the plan over the photo, to correct by dragging
+```
+
+The answer Claude is asked for, and `build` accepts. Coordinates run 0 to 1000 across the image, so a resize on the way changes nothing:
+
+```json
+{ "dimensions": [{ "mm": 10716, "a": [169, 28], "b": [713, 36] }],
+  "walls": [{ "a": [172, 180], "b": [172, 830], "t": 7 }],
+  "labels": [{ "text": "LIVING", "p": [552, 472] }] }
+```
 
 Write path, the same for every tool, undo and import:
 
@@ -261,7 +296,7 @@ Two dimension lines are two separate segments, not the corners of one rectangle:
 | 3 | `kit.plan-areas`: rooms found from the wall graph, areas and a table. Derived, never stored | no: a reader |
 | 4 | `kit.plan-3d`: walks levels and calls each type's `extrude`, returns `layout.viewer3d`'s `model` | no: a reader |
 | 5 | `kit.plan-furnish`: item types (`point` with `size`), a picker, and the same in 3D | no: registrations |
-| 6 | `kit.plan-trace`: the page asks Claude to trace with `sample` and images | no: calls `apply` |
+| 6, built with slice 1 | `kit.plan-trace`: the Trace button sends the photo to Claude (`sample` with images) and turns its answer into the plan. Needed one generic addition to the surface: a tool with `run` is an action. Brought the `label` type forward from slice 2 for the room names | one addition: action tools |
 
 Slice one is done when, on a scratch artifact with a photographed plan that prints two dimensions:
 
@@ -278,10 +313,10 @@ Tests follow the repo rule: no more test lines than code lines, and the catalog'
 
 | # | Question | Proposed | Decided |
 |---|---|---|---|
-| Q1 | Base catalog or extras? | Base catalog, group `Plan kit`, because extras cannot be updated | open |
-| Q2 | Three entries in slice one, or one? | Three: the split between core, surface and building types is the extension seam; one entry would let wall code leak into the core | open |
-| Q3 | Who may trace: the session agent only (slice one), or also the page (`sample`, slice 6)? | Session agent first: no extra capability, no consent prompt | open |
-| Q4 | Wall corners: stroked centrelines with joins as a draw concern, or stored join geometry? | Stroked centrelines; nothing about joins is stored | open |
+| Q1 | Base catalog or extras? | Base catalog, group `Plan kit`, because extras cannot be updated | yes, 2026-11-30 |
+| Q2 | Three entries in slice one, or one? | Three: the split between core, surface and building types is the extension seam; one entry would let wall code leak into the core | yes, 2026-11-30 |
+| Q3 | Who may trace: the session agent only (slice one), or also the page (`sample`, slice 6)? | Session agent first: no extra capability, no consent prompt | reversed by the owner, 2026-11-30: the kit traces, through the page. `Kit.planTrace.ask` is the plug for any other agent |
+| Q4 | Wall corners: stroked centrelines with joins as a draw concern, or stored join geometry? | Stroked centrelines; nothing about joins is stored | yes, 2026-11-30 |
 | Q5 | Accuracy of an assisted trace from a phone photo | Unknown until slice one runs on the two test plans; guess 100 to 200 mm | open |
 
 The test plans are private photos and stay out of the repository.

@@ -89,7 +89,7 @@ class PlanTests(Base):
         # every other kit file is in exactly one proposal (one per kit folder), chunks joined byte for byte
         docs = seed_docs(tree)
         props = {i: d for (c, i), d in docs.items() if c == "incoming"}
-        self.assertEqual(sorted({i.split("-")[2] for i in props}), ["guides", "kit", "layout", "patterns", "samples", "templates", "themes", "viz"])
+        self.assertEqual(sorted({i.split("-")[2] for i in props}), ["guides", "kit", "layout", "patterns", "plan", "samples", "templates", "themes", "viz"])
         seen = []
         for pid, p in props.items():
             self.assertEqual((p["status"], p["parts"], p["by"]), ("new", [], "catalog"))
