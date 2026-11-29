@@ -27,7 +27,7 @@
  * @kind      component
  * @group     Plan kit
  * @status    new
- * @version   0.2.0
+ * @version   0.2.1
  * @updated   2026-11-30
  * @summary   The record of a scaled plan in millimetres: levels, underlays and one doc per element, a checked write path with undo, and a registry of element types.
  * @tags      plan, floorplan, model, millimetres, levels, elements, registry, undo, geometry, measure
@@ -38,7 +38,7 @@
  * @config    Kit.plan.type(def) | name, v, label, geom (point, segment, polygon, hosted), props, draw2d(el, ctx), extrude(el, ctx), migrate(el, fromV)
  * @globals   none
  * @db        reads plans; planLevels; planUnderlays; planEls (or the configured names), each filtered by planId, through onSnapshot / writes plans {schema, name, display, axis}; planLevels {planId, name, order, elevation, height}; planUnderlays {planId, levelId, asset or src, w, h, H, opacity}; planEls {planId, levelId, type, v, geom, props, host, z}
- * @changed   Kit.plan.geo.H.fit4: a homography from four points.
+ * @changed   An element of a known type whose geometry is of another kind is refused (BAD_GEOM).
  * @related   kit.plan-surface, kit.plan-building
  */
 (function () {
@@ -127,7 +127,8 @@ function badGeom(g) {
 }
 // the one check, for an op before it is written and for a doc that arrived by snapshot
 function checkEl(el, els, levels) {
-  if (badGeom(el.geom)) return 'BAD_GEOM';
+  const t = types.get(el.type);
+  if (badGeom(el.geom) || (t && t.geom && t.geom !== el.geom.kind)) return 'BAD_GEOM';   // a known type keeps its kind of geometry
   if (el.geom.kind === 'hosted') { const h = els.get(el.host); if (!h || !h.geom || h.geom.kind !== 'segment') return 'MISSING_HOST'; }
   if (levels && !levels.has(el.levelId)) return 'UNKNOWN_LEVEL';
   return null;

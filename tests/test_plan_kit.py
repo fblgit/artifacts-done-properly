@@ -29,9 +29,9 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   await plan.apply([{op: 'add', id: 'w1', data: wall}, {op: 'add', id: 'x1', data: {...wall, type: 'spaceship'}}]);
   assert.equal(store.planEls.w1.planId, 'p1'); assert.equal(store.planEls.x1.type, 'spaceship');           // an unknown type is kept
   const codes = ops => { try { plan.apply(ops); } catch (e) { return e.problems.map(p => p.code).join(); } };
-  assert.equal(codes([{op: 'add', data: {...wall, geom: {kind: 'segment', a: [0, 0]}}}]), 'BAD_GEOM');
+  assert.equal(codes([{op: 'add', data: {...wall, geom: {kind: 'segment', a: [0, 0]}}}]), 'BAD_GEOM'); assert.equal(codes([{op: 'add', data: {...wall, geom: {kind: 'point', p: [0, 0]}}}]), 'BAD_GEOM');   // a wall is a segment
   assert.equal(codes([{op: 'add', data: {...wall, levelId: 'nope'}}]), 'UNKNOWN_LEVEL');
-  assert.equal(codes([{op: 'add', data: {...wall, geom: {kind: 'hosted', at: 100, width: 900}, host: 'gone'}}]), 'MISSING_HOST');
+  assert.equal(codes([{op: 'add', data: {...wall, type: 'door', geom: {kind: 'hosted', at: 100, width: 900}, host: 'gone'}}]), 'MISSING_HOST');
   assert.equal(codes([{op: 'update', id: 'never', patch: {}}]), 'BAD_OP');
   await plan.apply([{op: 'add', id: 'd1', data: {...wall, type: 'door', geom: {kind: 'hosted', at: 1000, width: 900}, host: 'w1'}}]);
   assert.deepEqual(plan.seg(plan.els.get('d1')), [[1000, 0], [1900, 0]]);
