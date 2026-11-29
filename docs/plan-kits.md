@@ -292,7 +292,7 @@ sequenceDiagram
 The answer Claude is asked for, and `build` accepts. Coordinates run 0 to 1000 across the image, so a resize on the way changes nothing:
 
 ```json
-{ "dimensions": [{ "mm": 10716, "a": [169, 28], "b": [713, 36] }],
+{ "dimensions": [{ "mm": 12500, "a": [169, 28], "b": [713, 36] }],
   "walls": [{ "a": [172, 180], "b": [172, 830], "t": 7 }],
   "doors": [{ "p": [520, 260], "w": 50 }],
   "windows": [{ "p": [480, 125], "w": 110 }],
@@ -410,17 +410,17 @@ Where each stands (2026-11-30):
 | # | Evidence | Kind |
 |---|---|---|
 | 1 | On the published page the owner added a photo: the underlay doc holds an assets id and the photo's size. On the emulator an underlay survived a reload | done, live (read from the db) |
-| 2 | Two clicks 489 px apart typed as 10716 gave 21.914 mm per px, and 1000 px then measured 21.90 m. Not yet done on the real ends of both printed lines | partial |
+| 2 | Two clicks a known number of px apart, typed as a length, gave exactly that length per px, and a second span then measured to match. Not yet done on the real ends of both printed lines | partial |
 | 3 | A wall written from outside the page appeared without a reload, on one open page, on the emulator | partial |
 | 4 | A dragged wall end was undone and redone, read back from the emulator's db | done, emulator |
 | 5 | An element of type `spaceship` drew as a placeholder and kept its props; a malformed one was left out | done, emulator |
 | 6 | `adp_catalog.py` passes, 148 entries; `tools/roundtrip.py` passes; `tests/test_plan_kit.py` passes | done |
-| 7 | The whole Trace path ran on the emulator with a stand-in answer in Claude's place: 6 walls, 2 doors, 1 window, 1 stair and 3 names landed on the photo. With Claude, on the published page, the first version traced a first-floor photo: 46 walls, all orthogonal, and all 10 room names, with the scale read from both printed dimensions (19.50 and 19.99 mm per px). How closely the walls sit on the photo was not inspected, and doors, windows and stairs have not been traced by Claude yet | partial, live (read from the db) |
-| rooms | On that traced plan the table read BATH 5 4.49 m² (48.4 sq ft) and GUEST ROOM 19.60 m² (211.0 sq ft), with the areas drawn in the rooms and wall lengths along the walls. A test checks a 10 × 6 m box split in two: 24 and 36 m² gross | done, emulator |
-| inspector | Selecting a door showed Width, From wall start and Swing; a table's width typed as 1400 and its colour set to blue were written and redrawn | done, emulator |
-| furniture | The palette listed 38 items; a bed, a sofa, a table and a toilet were placed by click; R turned the last one to 90 (read from the db) | done, emulator |
+| 7 | The whole Trace path ran on the emulator with a stand-in answer in Claude's place: 6 walls, 2 doors, 1 window, 1 stair and 3 names landed on the photo. With Claude, on the published page, the first version traced a first-floor photo: every wall orthogonal and every room name found, with the scale read from both printed dimensions (the two axes agreed within 3 %). How closely the walls sit on the photo was not inspected, and doors, windows and stairs have not been traced by Claude yet | partial, live (read from the db) |
+| rooms | On the stand-in plan the table listed its two named rooms in m² and sq ft with a total, with the areas drawn in the rooms and wall lengths along the walls. A test checks a 10 × 6 m box split in two: 24 and 36 m² gross | done, emulator |
+| inspector | Selecting a door showed Width, From wall start and Swing; a table's width typed as 1400 and its colour set to blue were written and redrawn. A wall showed Length, Thickness and Height; 200 and 3000 typed were written (the far end moved along the wall). A door's position typed past its wall was refused with the allowed range | done, emulator |
+| furniture | The palette listed 38 items; a bed, a sofa, a table and a toilet were placed by click; R turned the last one to 90 (read from the db). A click selects a piece inside its turned rectangle: read in the source, not shown conclusively by a test | partial, emulator |
 | finishes | A label's `floor` set to wood tinted its room on the plan | done, emulator |
-| 3D | The traced rooms stood up: 6 walls with a door opening and a window pane, a stair of steps, 4 pieces of furniture, 2 room slabs; readouts 2 rooms, 24.09 m². A test checks the solids: a wall cut in three by a door, a turned bed's headboard, a slab per room. Two levels stacked, and the view following a 2D edit, were not exercised | partial, emulator |
+| 3D | The stand-in plan stood up: 6 walls with a door opening and a window pane, a stair of steps, 4 pieces of furniture, 2 room slabs; readouts for rooms and floor area. A test checks the solids: a wall cut in three by a door, a turned bed's headboard, a slab per room. A wall written from outside appeared in the open view (6 walls became 7); a second level of four walls stood 3300 mm up and lifted with the slider. Not seen on the published page | done, emulator |
 
 Tests follow the repo rule: no more test lines than code lines, and the catalog's existing preview and sample harness before any new one.
 

@@ -9,7 +9,7 @@
  *   From the type's props {name: {type, default, label, options, min, max}}: length and integer are number fields (lengths in mm), text a text field, choice a select
  *       (options as [value] or [[value, label]]), color a select of named colours. A prop with hidden: true, and any prop the type does not declare, is left alone.
  *   Several elements selected: how many, and Delete. Delete also removes what sits on the element.
- * Kit.planInspector.fields(body, type) -> [{key, label, kind, value, unit, options, min, max, read(v) -> patch}]   the fields of one element, for a page that builds its own form.
+ * Kit.planInspector.fields(body, type, plan) -> [{key, label, kind, value, unit, options, min, max, read(v) -> patch}]   the fields of one element, for a page that builds its own form. With plan, a door stays on its wall and a wall stays as long as what sits on it.
  *
  * @id        kit.plan-inspector
  * @kind      component
@@ -22,7 +22,7 @@
  * @requires  kit.plan, kit.plan-surface
  * @files     kit/plan/inspector.css
  * @provides  Kit.planInspector.fields
- * @config    Kit.planInspector.fields(body, type) | returns the field list of one element; the panel itself needs no setup
+ * @config    Kit.planInspector.fields(body, type, plan) | returns the field list of one element (with plan: a hosted element is kept on its wall, a wall no shorter than what sits on it); the panel itself needs no setup
  * @tokens    --bg --ink --ink-2 --rule --accent --danger --f-ui --f-mono
  * @globals   none
  * @db        note None of its own: it writes planEls through kit.plan.
@@ -33,14 +33,15 @@ const Kit = window.Kit, P = Kit.plan, G = P.geo;
 const el = (tag, cls, txt, attrs) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
 const words = k => k.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 
-function fields(b, type) {
+function fields(b, type, plan) {
   const g = b.geom, out = [], num = (key, label, value, read, o) => out.push({ key, label, kind: 'number', unit: 'mm', value: Math.round(value), read, min: 1, ...o });
   if (g.kind === 'segment') {
-    const L = G.dist(g.a, g.b) || 1;
-    num('length', 'Length', L, v => ({ geom: { b: [Math.round(g.a[0] + (g.b[0] - g.a[0]) * v / L), Math.round(g.a[1] + (g.b[1] - g.a[1]) * v / L)] } }), { min: 100 });
+    const L = G.dist(g.a, g.b) || 1, used = plan ? Math.max(0, ...[...plan.els.values()].filter(x => x.host && plan.els.get(x.host) === b).map(x => x.geom.at + x.geom.width)) : 0;      // not shorter than what sits on it
+    num('length', 'Length', L, v => ({ geom: { b: [Math.round(g.a[0] + (g.b[0] - g.a[0]) * v / L), Math.round(g.a[1] + (g.b[1] - g.a[1]) * v / L)] } }), { min: Math.max(100, Math.ceil(used)) });
   } else if (g.kind === 'hosted') {
-    num('width', 'Width', g.width, v => ({ geom: { width: v } }), { min: 300 });
-    num('at', 'From wall start', g.at, v => ({ geom: { at: v } }), { min: 0 });
+    const h = plan && plan.els.get(b.host), L = h && h.geom.kind === 'segment' ? Math.floor(G.dist(h.geom.a, h.geom.b)) : null;      // it stays on its wall
+    num('width', 'Width', g.width, v => ({ geom: { width: v } }), { min: 300, max: L == null ? undefined : L - g.at });
+    num('at', 'From wall start', g.at, v => ({ geom: { at: v } }), { min: 0, max: L == null ? undefined : L - g.width });
   } else if (g.kind === 'point') {
     if (g.size) { num('w', 'Width', g.size[0], v => ({ geom: { size: [v, g.size[1]] } }), { min: 50 }); num('d', 'Depth', g.size[1], v => ({ geom: { size: [g.size[0], v] } }), { min: 50 }); }
     if (g.size || g.rot != null) num('rot', 'Turn', g.rot || 0, v => ({ geom: { rot: ((v % 360) + 360) % 360 } }), { unit: '°', min: -360, max: 360 });
@@ -64,7 +65,7 @@ Kit.planSurface.panel({
     if (ids.length > 1) { box.append(el('h3', 'kit-pi-h', ids.length + ' selected'), del); return box; }
     const b = c.plan.els.get(ids[0]); if (!b) return null;
     const type = P.typeOf(b.type); box.append(el('h3', 'kit-pi-h', type ? type.label : b.type + ' (no kit for it here)'));
-    for (const f of fields(b, type)) {
+    for (const f of fields(b, type, c.plan)) {
       const row = el('label', 'kit-pi-row'), name = el('span', 'kit-pi-k', f.label + (f.unit ? ` (${f.unit})` : '')); let input;
       if (f.kind === 'read') input = el('output', 'kit-pi-v', f.value);
       else if (f.kind === 'choice') { input = el('select', 'kit-pi-in'); for (const [v, t] of f.options) { const o = el('option', null, t); o.value = v; o.selected = String(v) === String(f.value); input.append(o); } }

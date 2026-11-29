@@ -43,11 +43,11 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   store.planEls.agent = {planId: 'p1', levelId: 'l0', type: 'wall', geom: {kind: 'segment', a: [0, 'x'], b: [1, 1]}}; fire(); await tick();   // a doc an agent wrote
   assert.equal(plan.problems.get('els/agent'), 'BAD_GEOM'); assert.ok(!plan.list('els', 'l0').some(([id]) => id === 'agent')); assert.equal(plan.list('els', 'l0').length, 3);
   store.plans.p1 = {schema: 'plan/2'}; fire(); await tick(); assert.equal(codes([{op: 'remove', id: 'x1'}]), 'NEWER_SCHEMA');
-  const H = P.geo.H.fit([100, 100], [600, 100], [0, 0], [10716, 0]), back = P.geo.H.apply(P.geo.H.inv(H), [10716, 0]);
-  assert.deepEqual(P.geo.H.apply(H, [600, 100]).map(Math.round), [10716, 0]); assert.deepEqual(back.map(Math.round), [600, 100]);
+  const H = P.geo.H.fit([100, 100], [600, 100], [0, 0], [12500, 0]), back = P.geo.H.apply(P.geo.H.inv(H), [12500, 0]);
+  assert.deepEqual(P.geo.H.apply(H, [600, 100]).map(Math.round), [12500, 0]); assert.deepEqual(back.map(Math.round), [600, 100]);
   assert.equal(P.geo.area([0, 0, 4000, 0, 4000, 3000, 0, 3000]), 12e6); assert.equal(P.geo.len({kind: 'polygon', pts: [0, 0, 3000, 0, 3000, 4000]}), 7000);
-  assert.equal(P.parseLen('10716'), 10716); assert.equal(P.parseLen('10.716 m'), 10716); assert.equal(Math.round(P.parseLen("35'-2\"")), 10719); assert.equal(P.parseLen('long'), null);
-  assert.equal(P.fmt(19432, 'm'), '19.43 m'); assert.equal(P.fmt(10716, 'ft-in'), "35'-2\""); assert.equal(P.fmtArea(12e6, 'm'), '12 m²');
+  assert.equal(P.parseLen('12500'), 12500); assert.equal(P.parseLen('12.5 m'), 12500); assert.equal(Math.round(P.parseLen("41'-0\"")), 12497); assert.equal(P.parseLen('long'), null);
+  assert.equal(P.fmt(19432, 'm'), '19.43 m'); assert.equal(P.fmt(12500, 'ft-in'), "41'-0\""); assert.equal(P.fmtArea(12e6, 'm'), '12 m²');
   // a model's answer, coordinates 0 to 1000 across a 1000 x 2000 px photo: 500 px = 10000 mm across, 1000 px = 20000 mm down
   window.Kit.planSurface = {tool() {}, layer() {}, panel() {}}; require(process.argv[2]); require(process.argv[3]);
   const t = window.Kit.planTrace.build({dimensions: [{mm: 10000, a: [100, 50], b: [600, 52]}, {mm: 20000, a: [900, 100], b: [901, 600]}, {mm: -1, a: [0, 0], b: [9, 9]}],
@@ -79,6 +79,7 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   assert.deepEqual([of('dr')[0].at, of('dr')[0].h, of('bed').length, so.filter(x => x.part === 'floors').length], [[1450, 0], 2100, 3, 2]);
   assert.deepEqual(of('bed')[2].at.map(Math.round), [7985, 3000]);                                          // the headboard, turned a quarter with the bed
   assert.deepEqual(window.Kit.planInspector.fields(rp.els.get('dr'), P.typeOf('door')).map(f => f.key), ['width', 'at', 'props.swing']);
+  assert.deepEqual(window.Kit.planInspector.fields(rp.els.get('dr'), P.typeOf('door'), rp).map(f => f.max), [9000, 9100, undefined]);      // a door stays on its 10 m wall
   console.log('ok');
 })().catch(e => { console.error(e); process.exit(1); });
 """

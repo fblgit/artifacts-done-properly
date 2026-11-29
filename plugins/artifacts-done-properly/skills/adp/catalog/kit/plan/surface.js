@@ -98,9 +98,14 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
     const list = plan.list('els', level);
     for (let i = list.length - 1; i >= 0; i--) {
       const [id, b] = list[i], g = b.geom, s = segOf(b), tol = Math.max(((b.props || {}).thickness || 0) / 2, px(6));
-      if (s ? G.toSeg(p, s[0], s[1]).d <= tol : g.kind === 'point' ? G.dist(p, g.p) <= Math.max(px(8), ...(g.size || [0]).map(n => n / 2)) : nearPoly(p, g)) return id;
+      if (s ? G.toSeg(p, s[0], s[1]).d <= tol : g.kind === 'point' ? onPoint(p, g) : nearPoly(p, g)) return id;
     }
     return null;
+  }
+  function onPoint(p, g) {      // inside its turned rectangle when it has a size, else near the point
+    if (!g.size) return G.dist(p, g.p) <= px(8);
+    const t = -(g.rot || 0) * Math.PI / 180, dx = p[0] - g.p[0], dy = p[1] - g.p[1];
+    return Math.abs(dx * Math.cos(t) - dy * Math.sin(t)) <= g.size[0] / 2 + px(3) && Math.abs(dx * Math.sin(t) + dy * Math.cos(t)) <= g.size[1] / 2 + px(3);
   }
   function nearPoly(p, g) {
     const q = g.pts, n = q.length; let inside = false;

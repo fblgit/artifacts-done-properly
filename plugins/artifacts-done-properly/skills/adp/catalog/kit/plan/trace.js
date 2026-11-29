@@ -41,7 +41,7 @@ const list = (v, n) => Array.isArray(v) ? v.slice(0, n).filter(x => x && typeof 
 const prompt = (w, h) => `This image (${w} x ${h} pixels) is a photo of an architectural floor plan. Trace it.
 
 Reply with only one JSON object, no prose:
-{"dimensions": [{"mm": 10716, "a": [x, y], "b": [x, y]}],
+{"dimensions": [{"mm": 12500, "a": [x, y], "b": [x, y]}],
  "walls": [{"a": [x, y], "b": [x, y], "t": 6}],
  "doors": [{"p": [x, y], "w": 40}],
  "windows": [{"p": [x, y], "w": 60}],

@@ -21,7 +21,7 @@
  *   Codes: BAD_OP, BAD_GEOM, MISSING_HOST, UNKNOWN_LEVEL, NEWER_SCHEMA, READ_ONLY. An unknown type is never refused: it is kept, and drawn from its geom.
  *   A doc that arrives by snapshot (an agent wrote it) gets the same checks: a failure is listed in plan.problems and the element is left out of list().
  *   Kit.plan.geo  dist, len(geom), area(pts), bbox(pts), toSeg(p, a, b) -> {d, t, p}, H.apply(H, p), H.inv(H), H.fit(p1, p2, w1, w2) (image px to world, similarity)
- *   Kit.plan.fmt(mm, display) and Kit.plan.fmtArea(mm2, display)   display "m" | "mm" | "ft-in";   Kit.plan.parseLen("10716", "10.7 m", "35'-2\"") -> mm | null
+ *   Kit.plan.fmt(mm, display) and Kit.plan.fmtArea(mm2, display)   display "m" | "mm" | "ft-in";   Kit.plan.parseLen("12500", "12.5 m", "41'-0\"") -> mm | null
  *
  * @id        kit.plan
  * @kind      component
