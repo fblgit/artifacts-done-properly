@@ -35,13 +35,14 @@ flowchart TB
     T3["kit.plan-3d<br/>adapter to layout.viewer3d"]
     AR["kit.plan-areas<br/>rooms and areas, derived"]
     FU["kit.plan-furnish<br/>item types and a picker"]
-    TR["kit.plan-trace<br/>page-side trace with sample"]
   end
-  subgraph s1["Slice one"]
+  subgraph s1["Built"]
     P["kit.plan<br/>model, ops, history, type registry, geometry, units<br/>no DOM"]
-    S["kit.plan-surface<br/>world-to-screen, pan, zoom, underlay, snap, tool registry<br/>tools: select, calibrate, measure"]
+    S["kit.plan-surface<br/>world-to-screen, pan, zoom, underlay, snap, tool registry<br/>tools: select, calibrate, measure; type: label"]
     B["kit.plan-building<br/>type: wall, tool: wall"]
+    TR["kit.plan-trace<br/>action: Trace; photo to Claude, answer to plan"]
   end
+  CL["Claude<br/>sample with images"]
   DB[("db<br/>plans, planLevels, planUnderlays, planEls")]
   AS[("assets<br/>underlay images")]
   AG["Agent session<br/>ArtifactData"]
@@ -59,6 +60,9 @@ flowchart TB
   FU --> P
   FU --> S
   TR --> P
+  TR --> S
+  TR --> B
+  TR --> CL
 ```
 
 The fixed core is small: `kit.plan` owns the record and the only write path; `kit.plan-surface` owns the screen. Neither names a wall. Everything a house needs arrives through two registries.
@@ -68,7 +72,7 @@ The fixed core is small: `kit.plan` owns the record and the only write path; `ki
 1. **Real units.** Every coordinate is millimetres in world space, y down. An underlay carries its own transform from image pixels to world. Nothing stored is in screen pixels.
 2. **Stable ids and hosts.** Each element is one doc with its own id. An element that sits on another (a door on a wall) names it in `host` and places itself along it, so it follows when the host moves.
 3. **Geometry is generic, meaning is a type.** An element has a `geom` of a known kind (`point`, `segment`, `polygon`, `hosted`) and a `type` name. The core draws, hit-tests, snaps and measures from `geom` alone. The type adds properties, looks and 3D.
-4. **One write path in the page, one check for everything.** In the page, `Kit.plan.apply(ops)` is the only way the record changes: a tool, undo, an import and a later trace all call it. An agent writes the same docs through ArtifactData and the page receives them by snapshot, so there is no command channel to build. Those docs never pass `apply`, so the same checks run on every doc that arrives by snapshot: one that fails is listed as a problem with its code and drawn as a placeholder or left out, and never stops the view.
+4. **One write path in the page, one check for everything.** In the page, `Kit.plan.apply(ops)` is the only way the record changes: a tool, undo, an import and the trace all call it. An agent writes the same docs through ArtifactData and the page receives them by snapshot, so there is no command channel to build. Those docs never pass `apply`, so the same checks run on every doc that arrives by snapshot: one that fails is listed as a problem with its code and drawn as a placeholder or left out, and never stops the view.
 5. **Tools and views are modules.** A tool turns pointer input into ops. A view reads the plan and listens. They never call each other.
 6. **Versioned schema.** The plan doc names `plan/1`. Writes are patches and the db merges nested objects (`db.d.ts`, `update`), so fields a reader does not know survive, inside `geom` and `props` too. An array is replaced whole, so every array here is one flat list of numbers that is one value (`a`, `b`, `pts`, `H`). A page that meets a newer major version opens read-only and says so.
 
@@ -203,12 +207,12 @@ Mounts:
 
 ```js
 const plan = await Kit.plan.open({ col, planId, names });  // -> {doc, levels, underlays, els, problems, list, seg, apply, undo, redo, on(fn) -> off, canWrite}
-Kit.planSurface.mount(box, { plan, levelId, tools: ['select', 'calibrate', 'measure', 'wall'], assets });
+Kit.planSurface.mount(box, { plan, levelId, tools: ['select', 'wall', 'measure', 'calibrate', 'trace'], assets });
 ```
 
 ## Flows
 
-Ingest, from a photo to an editable level:
+There are two ways in from a photo. The kit's own is Trace, below. The other needs no tool at all: a session agent reads the photo and writes the same docs, because the db is the interface. That second way, from a photo to an editable level:
 
 ```mermaid
 sequenceDiagram
@@ -282,7 +286,8 @@ flowchart LR
 
 Generic, two levels:
 
-- **Two points and a length** gives scale and rotation. This is slice one. The printed overall dimension of a plan is such a pair.
+- **Trace does it from the photo.** It reads the printed dimensions and takes mm per pixel from the longest one across and the longest one down, each on its own axis, so a sheet photographed at a slant is corrected along both. No clicking.
+- **Two points and a length**, by hand with the Calibrate tool, gives scale and rotation. The printed overall dimension of a plan is such a pair.
 - **Four corners of a rectangle of known size** gives a homography that also removes the perspective of a photographed sheet. Later slice; `H` already holds it. The surface draws the underlay as an HTML image under the SVG with a CSS `matrix3d`, because an SVG transform is affine only.
 
 Two dimension lines are two separate segments, not the corners of one rectangle: they give scale on each axis and no perspective fix.
@@ -291,8 +296,8 @@ Two dimension lines are two separate segments, not the corners of one rectangle:
 
 | Slice | Adds | Touches the core? |
 |---|---|---|
-| 1 | `kit.plan`, `kit.plan-surface` (select, calibrate, measure, underlay, snap to end, axis and grid), `kit.plan-building` with `wall` | builds it |
-| 2 | `door`, `window`, `stair`, `label` types and their tools; four-corner calibration | no: registrations, plus one calibrate mode |
+| 1, built | `kit.plan`, `kit.plan-surface` (select, calibrate, measure, underlay, snap to end, axis and grid), `kit.plan-building` with `wall` | builds it |
+| 2 | `door`, `window`, `stair` types and their tools; a tool for `label` (the type is built); four-corner calibration | no: registrations, plus one calibrate mode |
 | 3 | `kit.plan-areas`: rooms found from the wall graph, areas and a table. Derived, never stored | no: a reader |
 | 4 | `kit.plan-3d`: walks levels and calls each type's `extrude`, returns `layout.viewer3d`'s `model` | no: a reader |
 | 5 | `kit.plan-furnish`: item types (`point` with `size`), a picker, and the same in 3D | no: registrations |
@@ -305,7 +310,20 @@ Slice one is done when, on a scratch artifact with a photographed plan that prin
 3. a wall drawn by a person and a wall written by an agent through ArtifactData both appear on a second open page without a reload;
 4. undo and redo restore a moved wall;
 5. an element of an unregistered type shows as a placeholder and is unchanged in the db after other edits;
-6. `adp_catalog.py` passes for the three entries.
+6. `adp_catalog.py` passes for the entries;
+7. Trace on that photo gives a plan whose walls sit on the photo's walls closely enough to correct by dragging.
+
+Where each stands (2026-11-30):
+
+| # | Evidence | Kind |
+|---|---|---|
+| 1 | The underlay survived a reload on the local emulator, loaded from a file path. The upload itself has not run: the emulator has no assets | partial |
+| 2 | Two clicks 489 px apart typed as 10716 gave 21.914 mm per px, and 1000 px then measured 21.90 m. Not yet done on the real ends of both printed lines | partial |
+| 3 | A wall written from outside the page appeared without a reload, on one open page, on the emulator | partial |
+| 4 | A dragged wall end was undone and redone, read back from the emulator's db | done, emulator |
+| 5 | An element of type `spaceship` drew as a placeholder and kept its props; a malformed one was left out | done, emulator |
+| 6 | `adp_catalog.py` passes, 144 entries; `tools/roundtrip.py` passes; `tests/test_plan_kit.py` passes | done |
+| 7 | The whole Trace path ran on the emulator with a stand-in answer in Claude's place. With Claude: not run | not verified |
 
 Tests follow the repo rule: no more test lines than code lines, and the catalog's existing preview and sample harness before any new one.
 
