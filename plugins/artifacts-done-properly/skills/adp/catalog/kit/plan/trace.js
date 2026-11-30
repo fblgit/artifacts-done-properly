@@ -249,7 +249,7 @@ async function run(c) {
     if (old().length && await c.ask('This level has a trace already; a new one replaces it.', null, ['Trace again', 'Cancel']) !== 'Trace again') return null;
     c.status('Claude is reading the plan. This can take a minute…');
     const image = await c.image(u[1]), opts = { w: u[1].w, h: u[1].h, H: u[1].H, levelId: c.levelId, underlayId: u[0] };
-    const px = await Kit.planTrace.pixels(image).catch(() => null), place = pl => { if (!px) return pl; const r = snap(pl, px); placed = `${r.moved} of ${r.walls} walls put on the printed lines. `; return r.payload; };
+    const px = await Kit.planTrace.pixels(image).catch(() => null), place = pl => { try { const r = px && snap(pl, px); if (r) placed = `${r.moved} of ${r.walls} walls put on the printed lines. `; } catch (e) { /* the answer as the model placed it */ } return pl; };
     let placed = '', payload = place(await Kit.planTrace.ask({ image, images: [image], prompt: prompt(u[1].w, u[1].h) })), out = build(payload, opts);
     if (!out.found.walls && !out.found.labels) { c.status('Nothing was traced: Claude found no walls in this photo.'); return null; }
     for (;;) {      // Claude looks at its own trace on the photo before anyone is asked to keep it

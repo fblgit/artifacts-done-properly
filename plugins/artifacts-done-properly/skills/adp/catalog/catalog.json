@@ -2,7 +2,7 @@
  "schema": "kit-catalog/2",
  "url": "https://claude.ai/artifact/78c81bkKeRVaSUxXPVcVLX",
  "ver": "",
- "built": "2026-11-30T10:45:16Z",
+ "built": "2026-11-30T10:51:07Z",
  "entries": [
   {
    "id": "runtime.adp",
@@ -4361,11 +4361,11 @@
     {
      "path": "kit/plan/trace.js",
      "role": "script",
-     "sha256": "b3d634d4c63da3fd61f75c593d2253aed8c19e792f08b23e7c80f8a54059935b",
-     "bytes": 28991
+     "sha256": "bbb0f8f9a5ab1311cfb549a05e39bf7bd9d1158dc09d41eb3975cdfcdd85f871",
+     "bytes": 29039
     }
    ],
-   "hash": "98d19ee15680"
+   "hash": "89e562d176a7"
   },
   {
    "id": "kit.plan-3d",

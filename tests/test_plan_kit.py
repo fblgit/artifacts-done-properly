@@ -94,11 +94,11 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   const tp = await P.open({col, planId: 'p3'}), T = window.Kit.planTrace, pay = {walls: [{a: [100, 100], b: [600, 100]}], labels: [{text: 'A', p: [300, 300]}]}, seen = [], said = [];
   await tp.apply([{op: 'add', in: 'levels', id: 'g', data: {name: 'G'}}]); let picks = [], fail = false;
   const tc = {plan: tp, levelId: 'g', underlay: () => ['u1', {w: 1000, h: 2000, H: [10, 0, 0, 0, 10, 0, 0, 0, 1]}], image: async () => 'photo', svg: () => ({}), px: n => n, preview() {}, fit() {}, status: t => said.push(t), apply: ops => tp.apply(ops), ask: async () => picks.shift()};
-  T.overlay = async () => 'drawn'; T.pixels = async () => { throw 0; }; T.ask = async a => { seen.push(a.images.join()); if (fail && a.images[1]) throw 0; return a.images[1] ? {...pay, walls: [...pay.walls, {a: [100, 100], b: [100, 600]}]} : pay; };
+  T.overlay = async () => 'drawn'; T.pixels = async () => ({w: 1000, h: 2000, ink: new Uint8Array(2e6)}); T.ask = async a => { seen.push(a.images.join()); if (fail && a.images[1]) throw 0; return a.images[1] ? {...pay, walls: [...pay.walls, {a: [100, 100], b: [100, 600]}]} : pay; };
   const traced = () => tp.list('els', 'g').filter(([, e]) => (e.props || {}).from === 'trace').length;
   picks = ['Check again', 'Discard']; assert.equal(await T.run(tc), null); assert.deepEqual([seen, traced()], [['photo', 'photo,drawn', 'photo,drawn'], 0]);
   picks = ['Keep']; assert.equal((await T.run(tc)).walls, 2); assert.equal(traced(), 3);
-  picks = ['Trace again', 'Keep']; fail = true; await T.run(tc); assert.equal(traced(), 2); assert.ok(/first reading/.test(said.join()) && T.review(9, 9, pay).includes('"walls":[{"a":[100,100]'));
+  picks = ['Trace again', 'Keep']; fail = true; await T.run(tc); assert.equal(traced(), 2); assert.ok(/first reading/.test(said.join()) && /0 of 1 walls put on/.test(said.join()) && T.review(9, 9, pay).includes('"walls":[{"a":[100,100]'));
   await rp.apply([{op: 'add', id: 'rf', data: {type: 'roof', levelId: 'g', geom: {kind: 'polygon', pts: [0, 0, 10000, 0, 10000, 6000, 0, 6000], closed: true}, props: {}}}, {op: 'update', id: top, patch: {props: {finish: 'brick'}}}]);
   const s2 = window.Kit.plan3d.solids(rp); assert.deepEqual([s2.find(x => x.el === 'rf').z, s2.find(x => x.el === 'rf').part, s2.find(x => x.el === top).color], [2700, 'roofs', '#b5654a']);
   await rp.apply([{op: 'update', id: 'rf', patch: {props: {pitch: 45}}}]);      // a 45 degree gable over 10 x 6 m rises 3 m from the plate; the model is an OBJ in metres
