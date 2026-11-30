@@ -8,7 +8,7 @@
  * API:
  *   Kit.planSurface.tool({name, label, key, group, writes, hint, down(e, c), move(e, c), up(e, c), done(c), cancel(c)}) -> the tool, frozen; the same name replaces
  *       c  {plan, levelId, s (the tool's own state, emptied on every switch), world(e) -> [x, y] mm, snap(p, {from, skip}) -> p, px(n) -> mm that n screen px cover,
- *           svg(tag, attrs, kids), preview(node | null), ghost(Map id -> body | null) (draw these bodies instead, nothing written), apply(ops) -> Promise | null (a refusal goes to the status line),
+ *           svg(tag, attrs, kids), preview(node | null, dim?) (dim: the plan's own elements go faint under it), ghost(Map id -> body | null) (draw these bodies instead, nothing written), apply(ops) -> Promise | null (a refusal goes to the status line),
  *           hit(p) -> id | null, selection() -> [id], select(ids), underlay(p?) -> [id, body] | null (the photo under world point p, else the first), centre() -> the world point at the middle of the view, ask(label, value, choices?) -> Promise<string | null> (a line of text, or with choices one button each and the one pressed), status(text), display()}
  *           also image(underlayBody) -> Promise<Blob> (the photo itself) and fit()
  *       down may return "pan" to hand the drag to the surface. writes: true hides the tool from a viewer who cannot write.
@@ -143,7 +143,7 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
     plan, s: {}, world: worldOf, centre: () => { const r = stage.getBoundingClientRect(); return worldOf({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }); }, snap, px, svg, apply, hit, underlay, ask, status, display, fit,
     image: u => fetch(u.asset ? assetUrl(u.asset) : u.src).then(r => { if (!r.ok) throw new Error('image ' + r.status); return r.blob(); }),
     get levelId() { return level; },
-    preview(node) { gPre.replaceChildren(...(node ? [node] : [])); },
+    preview(node, dim) { gPre.replaceChildren(...(node ? [node] : [])); gEls.style.opacity = gLay.style.opacity = node && dim ? 0.15 : ''; },
     ghost(m) { ghost = m; draw(); },
     get tool() { return cur ? cur.name : null; },
     selection: () => [...sel], select(ids) { sel.clear(); ids.forEach(i => sel.add(i)); draw(); }

@@ -169,10 +169,10 @@ async function overlay(image, out) {
   return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('no picture')), 'image/jpeg', 0.9));
 }
 // on the surface, nothing written: each shape where it falls on the photo as the photo lies now, before the trace's own scale is saved
-function show(c, out, u) {
+function show(c, out, u, dim) {
   const inv = P.geo.H.inv(out.H), on = p => P.geo.H.apply(u.H, P.geo.H.apply(inv, p));
   c.preview(c.svg('g', null, shapes(out).map(s => { const q = s.pts.map(on); return q.length === 1 ? c.svg('circle', { cx: q[0][0], cy: q[0][1], r: c.px(4), fill: INK[s.k] })
-    : c.svg(s.closed ? 'polygon' : 'polyline', { points: q.flat().join(' '), fill: 'none', stroke: INK[s.k], 'stroke-width': s.k === 'door' || s.k === 'window' ? 5 : 2.5, 'vector-effect': 'non-scaling-stroke' }); })));
+    : c.svg(s.closed ? 'polygon' : 'polyline', { points: q.flat().join(' '), fill: 'none', stroke: INK[s.k], 'stroke-width': s.k === 'door' || s.k === 'window' ? 5 : 2.5, 'vector-effect': 'non-scaling-stroke' }); })), dim);
 }
 
 let busy = false;
@@ -188,10 +188,10 @@ async function run(c) {
     let payload = await Kit.planTrace.ask({ image, images: [image], prompt: prompt(u[1].w, u[1].h) }), out = build(payload, opts);
     if (!out.found.walls && !out.found.labels) { c.status('Nothing was traced: Claude found no walls in this photo.'); return null; }
     for (;;) {      // Claude looks at its own trace on the photo before anyone is asked to keep it
-      c.status('Claude is checking its trace against the photo…'); let note = 'Checked against the photo';
+      c.status('Claude is checking its trace against the photo…'); let note = `Checked against the photo (${out.found.walls} walls before the check)`;
       try { const again = await Kit.planTrace.ask({ image, images: [image, await Kit.planTrace.overlay(image, out)], prompt: review(u[1].w, u[1].h, payload) }), o2 = build(again, opts); if (!o2.found.walls) throw 0; payload = again; out = o2; }
       catch (e) { note = 'The check against the photo did not run, so this is the first reading'; }
-      show(c, out, u[1]); const f = out.found;
+      show(c, out, u[1], old().length); const f = out.found;      // what a kept trace would replace goes faint under the preview
       c.status(`${note}: ${f.walls} walls, ${f.doors} doors, ${f.windows} windows, ${f.stairs} stairs, ${f.furniture} pieces of furniture and ${f.labels} names from ${f.dimensions} printed dimensions. ${out.notes.join(' ')}`);
       const pick = await c.ask('Keep this trace?', null, ['Keep', 'Check again', 'Discard']); if (pick === 'Check again') continue;
       c.preview(null); if (pick !== 'Keep') { c.status('Trace discarded: nothing was written.'); return null; }
