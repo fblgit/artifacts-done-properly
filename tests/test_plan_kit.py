@@ -85,11 +85,16 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   assert.deepEqual(sq.map(q => P.geo.H.apply(H4, q).map(Math.round)), [[0, 0], [4000, 0], [4000, 3000], [0, 3000]]); assert.equal(P.geo.H.fit4([[0, 0], [1, 1], [2, 2], [3, 3]], sq), null);
   const tf = window.Kit.planTrace.build({furniture: [{item: 'bed-king', p: [500, 500], w: 90, d: 100, rot: 92}, {item: 'throne', p: [1, 1]}]}, {w: 1000, h: 2000, H: [20, 0, 0, 0, 20, 0, 0, 0, 1], levelId: 'g'});
   assert.deepEqual([tf.found.furniture, tf.ops[0].data.geom], [1, {kind: 'point', p: [10000, 20000], rot: 90, size: [1800, 2000]}]); assert.ok(/bed-king/.test(window.Kit.planTrace.prompt(9, 9)));
+  // a model's trace of a printed box, shrunk 4 % toward the corner: the fit and the snap put each wall on the middle of its pair of lines, and a name rides along
+  const ink = new Uint8Array(1e6), line = (x1, y1, x2, y2) => { for (let x = x1; x <= x2; x++) for (let y = y1; y <= y2; y++) ink[y * 1000 + x] = 1; }, sh = v => +(v / 1.04).toFixed(1);
+  for (const o of [0, 10]) { line(200 + o, 300, 200 + o, 710); line(800 + o, 300, 800 + o, 710); line(200, 300 + o, 810, 300 + o); line(200, 700 + o, 810, 700 + o); }
+  const sn = window.Kit.planTrace.snap({walls: [[205, 305, 805, 305], [805, 305, 805, 705], [805, 705, 205, 705], [205, 705, 205, 305]].map(q => ({a: [sh(q[0]), sh(q[1])], b: [sh(q[2]), sh(q[3])]})), labels: [{text: 'A', p: [sh(500), sh(500)]}]}, {w: 1000, h: 1000, ink});
+  assert.deepEqual([sn.moved, sn.payload.walls.map(x => [...x.a, ...x.b, x.t].map(Math.round)), sn.payload.labels[0].p.map(Math.round)], [4, [[205, 305, 805, 305, 11], [805, 305, 805, 705, 11], [805, 705, 205, 705, 11], [205, 705, 205, 305, 11]], [500, 500]]);
   // the button: Claude sees the photo and its first trace drawn on it; Discard writes nothing, Keep writes, a later trace replaces the earlier one
   const tp = await P.open({col, planId: 'p3'}), T = window.Kit.planTrace, pay = {walls: [{a: [100, 100], b: [600, 100]}], labels: [{text: 'A', p: [300, 300]}]}, seen = [], said = [];
   await tp.apply([{op: 'add', in: 'levels', id: 'g', data: {name: 'G'}}]); let picks = [], fail = false;
   const tc = {plan: tp, levelId: 'g', underlay: () => ['u1', {w: 1000, h: 2000, H: [10, 0, 0, 0, 10, 0, 0, 0, 1]}], image: async () => 'photo', svg: () => ({}), px: n => n, preview() {}, fit() {}, status: t => said.push(t), apply: ops => tp.apply(ops), ask: async () => picks.shift()};
-  T.overlay = async () => 'drawn'; T.ask = async a => { seen.push(a.images.join()); if (fail && a.images[1]) throw 0; return a.images[1] ? {...pay, walls: [...pay.walls, {a: [100, 100], b: [100, 600]}]} : pay; };
+  T.overlay = async () => 'drawn'; T.pixels = async () => { throw 0; }; T.ask = async a => { seen.push(a.images.join()); if (fail && a.images[1]) throw 0; return a.images[1] ? {...pay, walls: [...pay.walls, {a: [100, 100], b: [100, 600]}]} : pay; };
   const traced = () => tp.list('els', 'g').filter(([, e]) => (e.props || {}).from === 'trace').length;
   picks = ['Check again', 'Discard']; assert.equal(await T.run(tc), null); assert.deepEqual([seen, traced()], [['photo', 'photo,drawn', 'photo,drawn'], 0]);
   picks = ['Keep']; assert.equal((await T.run(tc)).walls, 2); assert.equal(traced(), 3);

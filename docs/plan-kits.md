@@ -290,12 +290,13 @@ sequenceDiagram
   T->>S: image(underlay)
   T->>C: the photo and the prompt
   C-->>T: {dimensions, walls, labels}, coordinates 0 to 1000
+  T->>T: snap: the answer is fitted to the print's ink, each wall onto its printed line
   T->>T: build: scale per axis, square, weld, grid, drop bad entries
   loop once, then again on "Check again"
     T->>T: overlay: the photo with the built trace drawn on it, walls numbered
     T->>C: the photo, the drawn-on photo, the first answer, the review prompt
     C-->>T: the corrected answer, complete
-    T->>T: build again
+    T->>T: snap and build again
     T->>S: preview over the photo, nothing written
     S-->>U: Keep, Check again or Discard
   end
@@ -303,6 +304,16 @@ sequenceDiagram
   P-->>S: redraw
   S-->>U: the plan over the photo, to correct by dragging
 ```
+
+Placement comes from the print, not from the model (`Kit.planTrace.snap`). A model reads what a plan shows but places it a few percent off: on the owner's photo both live traces came back shrunk about 4 % toward the image's top-left corner, walls and dimension ends alike, so the lines sat off the print while the millimetres were only about 1 % out; the second pass returned the same placement. So before `build`:
+
+1. The photo becomes an ink mask: a pixel darker than the paper round it.
+2. One stretch and shift per axis is searched (within 6 % and 4 % of the image) for the placement that lays the most wall length on ink. The answer as given wins unless another covers clearly more.
+3. Each wall moves up to 1.2 % of the image onto the middle of its own printed line or pair of lines, with a small tilt allowed for a slanted photo. The width of that pair is the wall's thickness. A wall with no ink under it stays put.
+4. An end that lay on another wall's line goes to where the two moved lines cross.
+5. Doors, windows, stairs, names and furniture ride the stretch and shift the walls ended up with; each dimension end then moves to the line that crosses it, since those two ends set every length.
+
+The status line says how many walls were put on the print.
 
 The second pass exists because a model placing coordinates on a photo cannot see where they land. The first live trace of a real photo (2026-11-30) showed it: the lines sat a little inside the printed walls all round and the outer wall was missing at one end, and nothing told the model. Now it is shown its own lines on the photo and asked to correct them before a person is asked anything. If that call fails, the first reading is offered and the status line says so. Discard writes nothing. A level traced before has that trace (elements with `props.from: "trace"`, and anything since hosted on its walls) removed in the same step as the new one is written, because a new trace sets the photo's scale and the old elements would no longer lie on it.
 
@@ -468,6 +479,7 @@ Where each stands (2026-11-30):
 | hip | On the test page a roof's form was set to hip through the db: the 3D view showed four slopes meeting at a short ridge. A test checks the ridge stops half the span short of each end. The form was not changed through the inspector's list | done, live (test page) |
 | published, version 7 | After the publish that carried the hip roofs and level buttons, the published plan showed its level as a button, its rooms' areas over the photo, and stood in 3D (46 walls, 10 rooms). View only; nothing written. Version 8 (the geometry check) drew the same plan | done, live |
 | trace, second pass | Built after that run. A test drives the button with stand-ins for Claude and the picture: the second call carries the photo and the drawn-on photo, Check again calls once more, Discard writes nothing, Keep writes, a later trace replaces the earlier one, and a failed check offers the first reading. On the emulator, with the real photo and a stand-in answer: the picture was made (the photo with numbered red walls; the faults above are plain in it), the preview drew over the photo, the db stayed unchanged through Check again, and Keep replaced 13 traced elements with 34. With the owner's 114 stacked elements loaded there, the plan went faint under the red preview and Discard left the db as it was. Claude's own second call has not run | unit and emulator |
+| trace, on the print | A test snaps a trace of a printed box, shrunk 4 %, back onto the middle of its double lines with their thickness, a name riding along. On the emulator, with the owner's photo and the first live trace (its dimension ends rebuilt from the stored scale, their height on the sheet assumed): all 32 walls moved onto the printed walls, seen at 1:1; doors and windows stayed on them; both dimension ends landed within 1 px of the printed extension lines by eye, giving a scale within 0.2 % of one measured by hand on the photo. Not run with Claude's own answer | unit and emulator |
 | tool rail | The bar was fourteen equal buttons wrapping onto two rows. Now levels are tabs in a slim top bar with layers, units, undo and zoom, and the tools sit in a rail down the side under Draw, Measure, Photo and File, each with its key. Seen on the emulator at 1280 px, dark and light, and with the surface 500 px wide (the rail lies flat and scrolls; the Export panel's buttons keep their outline). On the published page, version 12, the bar and rail drew over the real plan with Add photo in the Photo group; view only | done, live |
 | two photos | A level draws every photo it has; Calibrate and Square up act on the photo under the first click (the first photo when none is). On the test page a level with two photos was calibrated by two clicks on the second: it resized, the first stayed; Square up then made its slanted rectangle a true 5 m by 4 m, again leaving the first. Trace reads the photo in the middle of the view (source only: running it needs the consent prompt) | done, live (test page) |
 
@@ -481,7 +493,7 @@ Tests follow the repo rule: no more test lines than code lines, and the catalog'
 | Q2 | Three entries in slice one, or one? | Three: the split between core, surface and building types is the extension seam; one entry would let wall code leak into the core | yes, 2026-11-30 |
 | Q3 | Who may trace: the session agent only (slice one), or also the page (`sample`, slice 6)? | Session agent first: no extra capability, no consent prompt | reversed by the owner, 2026-11-30: the kit traces, through the page. `Kit.planTrace.ask` is the plug for any other agent |
 | Q4 | Wall corners: stroked centrelines with joins as a draw concern, or stored join geometry? | Stroked centrelines; nothing about joins is stored | yes, 2026-11-30 |
-| Q5 | Accuracy of an assisted trace from a phone photo | Unknown until slice one runs on the two test plans; guess 100 to 200 mm | open: the first full trace was visibly off (see criterion 7); the second pass has not run with Claude |
+| Q5 | Accuracy of an assisted trace from a phone photo | Unknown until slice one runs on the two test plans; guess 100 to 200 mm | open: as the model places it, a few percent of the image (see Trace). After the fit to the print, on one photo on the emulator: walls on their printed lines, scale within 0.2 %. Not yet seen with Claude's own answer |
 | Q6 | Should a trace be written as soon as Claude answers? | Yes, with Undo | no, the owner, 2026-11-30: the model looks at the photo and its proposal together before it is done, and the person accepts or rejects a preview |
 | Q7 | The surface's bar | One wrapping row of buttons | redesigned at the owner's request, 2026-11-30: top bar and grouped tool rail |
 
