@@ -2,7 +2,7 @@
  "schema": "kit-catalog/2",
  "url": "https://claude.ai/artifact/78c81bkKeRVaSUxXPVcVLX",
  "ver": "",
- "built": "2026-11-23T21:26:00Z",
+ "built": "2026-11-30T10:51:07Z",
  "entries": [
   {
    "id": "runtime.adp",
@@ -3984,6 +3984,428 @@
     }
    ],
    "hash": "b8341400f6b0"
+  },
+  {
+   "id": "kit.plan-areas",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan rooms and areas",
+   "summary": "The rooms of a plan found from its walls, with each room's area in m² and sq ft, wall lengths on the drawing, and a table of rooms and totals per level; all derived, nothing stored.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "rooms",
+    "area",
+    "square metres",
+    "square feet",
+    "measurements",
+    "lengths",
+    "table",
+    "derived"
+   ],
+   "status": "new",
+   "version": "0.2.0",
+   "requires": [
+    "kit.plan",
+    "kit.plan-surface"
+   ],
+   "globals": [],
+   "provides": [
+    "Kit.planAreas.rooms",
+    "Kit.planAreas.mount",
+    "Kit.planAreas.finishes"
+   ],
+   "main": "kit/plan/areas.js",
+   "files": [
+    {
+     "path": "kit/plan/areas.js",
+     "role": "script",
+     "sha256": "e38c1ee205691a936ae29d80b28c2818313dfe923dfd3f2287c485f62d6a172b",
+     "bytes": 10819
+    },
+    {
+     "path": "kit/plan/areas.css",
+     "role": "style",
+     "sha256": "343257388a8c623dedf45f136e464f71322d2766241d0835125627f1932300c5",
+     "bytes": 1224
+    }
+   ],
+   "hash": "5dc3ee5f64bc"
+  },
+  {
+   "id": "kit.plan-building",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan building types",
+   "summary": "Wall, door, window and stair for a plan, each with its tool: walls chained and snapped, doors and windows hosted on a wall with a swing, stairs as treads with an arrow.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "wall",
+    "door",
+    "window",
+    "stair",
+    "building",
+    "tool",
+    "element type"
+   ],
+   "status": "new",
+   "version": "0.5.0",
+   "requires": [
+    "kit.plan",
+    "kit.plan-surface"
+   ],
+   "globals": [],
+   "provides": [
+    "Kit.planBuilding.wall",
+    "Kit.planBuilding.door",
+    "Kit.planBuilding.window",
+    "Kit.planBuilding.stair",
+    "Kit.planBuilding.roof",
+    "Kit.planBuilding.opening",
+    "Kit.planBuilding.finishes"
+   ],
+   "main": "kit/plan/building.js",
+   "files": [
+    {
+     "path": "kit/plan/building.js",
+     "role": "script",
+     "sha256": "3d5cd1e82f7b8b9e84a5c84b8b293e6b4340f7197cced00ad99eda0287059f64",
+     "bytes": 16119
+    },
+    {
+     "path": "kit/plan/building.css",
+     "role": "style",
+     "sha256": "f2d2d5e8184b1f02f0b6395f96c95b109c2569e019178d192a7d8054214119b1",
+     "bytes": 713
+    }
+   ],
+   "hash": "5069c6427c73"
+  },
+  {
+   "id": "kit.plan-export",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan export and import",
+   "summary": "A plan out of the page and back: a level as a standalone SVG or a PNG, the whole plan as JSON, and an import of that JSON as new levels in one undoable step.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "export",
+    "import",
+    "svg",
+    "png",
+    "json",
+    "download",
+    "print"
+   ],
+   "status": "new",
+   "version": "0.2.1",
+   "requires": [
+    "kit.plan",
+    "kit.plan-surface"
+   ],
+   "globals": [],
+   "provides": [
+    "Kit.planExport.svg",
+    "Kit.planExport.png",
+    "Kit.planExport.data",
+    "Kit.planExport.ops",
+    "Kit.planExport.save"
+   ],
+   "main": "kit/plan/export.js",
+   "files": [
+    {
+     "path": "kit/plan/export.js",
+     "role": "script",
+     "sha256": "6de5a2f646a36784f48f93f3cb6593833a0f96b8e5bcb30f0ed5817cef124fc0",
+     "bytes": 10771
+    },
+    {
+     "path": "kit/plan/export.css",
+     "role": "style",
+     "sha256": "c6d59c2b41513999b6528fcaeab3d3bb3a5a9c8eabd03de96db0d27ab7363c31",
+     "bytes": 374
+    }
+   ],
+   "hash": "1c20bc924a4a"
+  },
+  {
+   "id": "kit.plan-furnish",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan furniture",
+   "summary": "Furniture and fittings for a plan: a catalogue of real-size items by room, a palette tool to place and turn them, a 2D symbol and 3D solids per form, and a registry to add items and forms.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "furniture",
+    "interior",
+    "decorator",
+    "bed",
+    "sofa",
+    "table",
+    "kitchen",
+    "bathroom",
+    "palette",
+    "catalogue"
+   ],
+   "status": "new",
+   "version": "0.1.0",
+   "requires": [
+    "kit.plan",
+    "kit.plan-surface"
+   ],
+   "globals": [],
+   "provides": [
+    "Kit.planFurnish.item",
+    "Kit.planFurnish.items",
+    "Kit.planFurnish.form",
+    "Kit.planFurnish.colors",
+    "Kit.planFurnish.furniture"
+   ],
+   "main": "kit/plan/furnish.js",
+   "files": [
+    {
+     "path": "kit/plan/furnish.js",
+     "role": "script",
+     "sha256": "b47db13a4c887c7a5630db7fd9d6dcabbb7a10ec22898165beb9a5b90cfad3f3",
+     "bytes": 12664
+    },
+    {
+     "path": "kit/plan/furnish.css",
+     "role": "style",
+     "sha256": "9643894da32b9d34d2b5f5974c289b21559cc57425551f9f6a49e4a20c701e87",
+     "bytes": 1251
+    }
+   ],
+   "hash": "cd301ac279e4"
+  },
+  {
+   "id": "kit.plan-inspector",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan inspector",
+   "summary": "A properties panel for the selected plan element, built from its geometry and the props its type declares: lengths, widths, positions, turns, texts and choices, each edit one undo step.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "inspector",
+    "properties",
+    "form",
+    "selection",
+    "edit",
+    "dimensions"
+   ],
+   "status": "new",
+   "version": "0.1.0",
+   "requires": [
+    "kit.plan",
+    "kit.plan-surface"
+   ],
+   "globals": [],
+   "provides": [
+    "Kit.planInspector.fields"
+   ],
+   "main": "kit/plan/inspector.js",
+   "files": [
+    {
+     "path": "kit/plan/inspector.js",
+     "role": "script",
+     "sha256": "781ffffc218b97ef187a45211f3158e7545bc9f66a7ea52f574fb3016e7c66f0",
+     "bytes": 7802
+    },
+    {
+     "path": "kit/plan/inspector.css",
+     "role": "style",
+     "sha256": "6264e75a7a5d16e0b9a6e340747065e2b4cc457e86453e05645020551f7f1375",
+     "bytes": 962
+    }
+   ],
+   "hash": "3ca9d6d01e3a"
+  },
+  {
+   "id": "kit.plan",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan model",
+   "summary": "The record of a scaled plan in millimetres: levels, underlays and one doc per element, a checked write path with undo, and a registry of element types.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "model",
+    "millimetres",
+    "levels",
+    "elements",
+    "registry",
+    "undo",
+    "geometry",
+    "measure"
+   ],
+   "status": "new",
+   "version": "0.2.1",
+   "requires": [],
+   "globals": [],
+   "provides": [
+    "Kit.plan.type",
+    "Kit.plan.typeOf",
+    "Kit.plan.types",
+    "Kit.plan.open",
+    "Kit.plan.geo",
+    "Kit.plan.fmt",
+    "Kit.plan.fmtArea",
+    "Kit.plan.parseLen",
+    "Kit.plan.Refused",
+    "Kit.plan.newId"
+   ],
+   "main": "kit/plan/plan.js",
+   "files": [
+    {
+     "path": "kit/plan/plan.js",
+     "role": "script",
+     "sha256": "68688b8f9f518058934decf25966e9dca11dc27b085ae2eb2b290f95d2544c2f",
+     "bytes": 16929
+    }
+   ],
+   "hash": "5eb55286855e"
+  },
+  {
+   "id": "kit.plan-surface",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan surface",
+   "summary": "A pan and zoom drawing surface in millimetres over a photo underlay, with snapping, selection, undo and a registry of tools; Select, Calibrate and Measure built in.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "surface",
+    "svg",
+    "zoom",
+    "pan",
+    "snap",
+    "underlay",
+    "calibrate",
+    "measure",
+    "tools"
+   ],
+   "status": "new",
+   "version": "0.5.0",
+   "requires": [
+    "kit.plan"
+   ],
+   "globals": [],
+   "provides": [
+    "Kit.planSurface.tool",
+    "Kit.planSurface.tools",
+    "Kit.planSurface.layer",
+    "Kit.planSurface.layers",
+    "Kit.planSurface.panel",
+    "Kit.planSurface.panels",
+    "Kit.planSurface.mount"
+   ],
+   "main": "kit/plan/surface.js",
+   "files": [
+    {
+     "path": "kit/plan/surface.js",
+     "role": "script",
+     "sha256": "660d346d3b2cef36896bbb4bbc2aba31c65fbff7dd6d8fb4c9f1771e17e4ce32",
+     "bytes": 37612
+    },
+    {
+     "path": "kit/plan/surface.css",
+     "role": "style",
+     "sha256": "51992a48ef921c32dce02a5adf4fbd793e43b6bef0cd3fa4a1d061d87b08f45c",
+     "bytes": 6290
+    }
+   ],
+   "hash": "7f97c7b358b2"
+  },
+  {
+   "id": "kit.plan-trace",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan trace",
+   "summary": "A Trace button for a plan surface: Claude reads the photo under a level and returns dimensions, walls, doors, windows, stairs and room names, checks its own trace drawn on the photo, and on Keep they become a calibrated, editable plan in one undoable step.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "trace",
+    "photo",
+    "vision",
+    "claude",
+    "sample",
+    "ingest",
+    "calibrate",
+    "walls"
+   ],
+   "status": "new",
+   "version": "0.5.0",
+   "requires": [
+    "kit.plan",
+    "kit.plan-surface",
+    "kit.plan-building"
+   ],
+   "globals": [],
+   "provides": [
+    "Kit.planTrace.prompt",
+    "Kit.planTrace.review",
+    "Kit.planTrace.build",
+    "Kit.planTrace.pixels",
+    "Kit.planTrace.snap",
+    "Kit.planTrace.overlay",
+    "Kit.planTrace.run",
+    "Kit.planTrace.ask"
+   ],
+   "main": "kit/plan/trace.js",
+   "files": [
+    {
+     "path": "kit/plan/trace.js",
+     "role": "script",
+     "sha256": "bbb0f8f9a5ab1311cfb549a05e39bf7bd9d1158dc09d41eb3975cdfcdd85f871",
+     "bytes": 29039
+    }
+   ],
+   "hash": "89e562d176a7"
+  },
+  {
+   "id": "kit.plan-3d",
+   "kind": "component",
+   "group": "Plan kit",
+   "name": "Plan in 3D",
+   "summary": "A plan in 3D: every level's walls with their door and window openings, stairs, furniture and room floors, built from each element type's own extrude and kept in step with the 2D plan.",
+   "tags": [
+    "plan",
+    "floorplan",
+    "3d",
+    "three.js",
+    "walls",
+    "extrude",
+    "levels",
+    "furniture",
+    "viewer"
+   ],
+   "status": "new",
+   "version": "0.2.0",
+   "requires": [
+    "kit.plan",
+    "layout.viewer3d"
+   ],
+   "globals": [],
+   "provides": [
+    "Kit.plan3d.solids",
+    "Kit.plan3d.obj",
+    "Kit.plan3d.mount"
+   ],
+   "main": "kit/plan/view3d.js",
+   "files": [
+    {
+     "path": "kit/plan/view3d.js",
+     "role": "script",
+     "sha256": "948ed68e1a487b0d3f15e748fd5d030ffb8a5642a043fdc64d3238a546d651ae",
+     "bytes": 9796
+    }
+   ],
+   "hash": "b3f81f43b541"
   },
   {
    "id": "kit.record-dialog",
