@@ -17,7 +17,7 @@
  * @kind      component
  * @group     Plan kit
  * @status    new
- * @version   0.2.0
+ * @version   0.2.1
  * @updated   2026-11-30
  * @summary   A plan out of the page and back: a level as a standalone SVG or a PNG, the whole plan as JSON, and an import of that JSON as new levels in one undoable step.
  * @tags      plan, floorplan, export, import, svg, png, json, download, print
@@ -29,7 +29,7 @@
  * @tokens    --ink-2 --f-ui
  * @globals   none
  * @related   kit.plan-3d
- * @changed   3D model (OBJ) where kit.plan-3d is loaded.
+ * @changed   Its tool sits in the File group of the rail.
  * @db        note None of its own: an import writes planLevels and planEls through kit.plan.
  */
 (function () {
@@ -81,7 +81,7 @@ async function save(filename, body) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(body instanceof Blob ? body : new Blob([body])); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return { status: 'saved' };
 }
 
-Kit.planSurface.tool({ name: 'export', label: 'Export', key: 'E', hint: 'Save this level as a drawing or a picture, or the whole plan as data.', down: () => 'pan' });
+Kit.planSurface.tool({ name: 'export', label: 'Export', key: 'E', group: 'File', hint: 'Save this level as a drawing or a picture, or the whole plan as data.', down: () => 'pan' });
 Kit.planSurface.panel({
   name: 'export',
   show(c) {

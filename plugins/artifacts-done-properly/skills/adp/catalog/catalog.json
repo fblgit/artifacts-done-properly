@@ -2,7 +2,7 @@
  "schema": "kit-catalog/2",
  "url": "https://claude.ai/artifact/78c81bkKeRVaSUxXPVcVLX",
  "ver": "",
- "built": "2026-11-29T19:24:15Z",
+ "built": "2026-11-30T10:16:47Z",
  "entries": [
   {
    "id": "runtime.adp",
@@ -4100,7 +4100,7 @@
     "print"
    ],
    "status": "new",
-   "version": "0.2.0",
+   "version": "0.2.1",
    "requires": [
     "kit.plan",
     "kit.plan-surface"
@@ -4118,8 +4118,8 @@
     {
      "path": "kit/plan/export.js",
      "role": "script",
-     "sha256": "ddda16a102d8ed6053f6220cf2a424fa3dac04a20b4ffa2988e09e9af1ed5e95",
-     "bytes": 10755
+     "sha256": "6de5a2f646a36784f48f93f3cb6593833a0f96b8e5bcb30f0ed5817cef124fc0",
+     "bytes": 10771
     },
     {
      "path": "kit/plan/export.css",
@@ -4128,7 +4128,7 @@
      "bytes": 374
     }
    ],
-   "hash": "99aaecc1f01e"
+   "hash": "1c20bc924a4a"
   },
   {
    "id": "kit.plan-furnish",
@@ -4289,7 +4289,7 @@
     "tools"
    ],
    "status": "new",
-   "version": "0.4.2",
+   "version": "0.5.0",
    "requires": [
     "kit.plan"
    ],
@@ -4308,24 +4308,24 @@
     {
      "path": "kit/plan/surface.js",
      "role": "script",
-     "sha256": "2ae6237bb83ac38a6b931354ef980d59eb8ada81e3a0eeb9c7591dd6e3de0f8d",
-     "bytes": 35954
+     "sha256": "e9843ff5fbbc24db0c307017425f5dbbc9f67d594d3c78d1e8606f9501c4085e",
+     "bytes": 37485
     },
     {
      "path": "kit/plan/surface.css",
      "role": "style",
-     "sha256": "b064d02b73c8fdcc73d5304ead3ee468733c14c492b27fc7edcfec3963eb8ccc",
-     "bytes": 4197
+     "sha256": "95ec6cdb8d05202f27ddda93e49712088b77bbe71687fd8fe1ac7ae21a7b73a1",
+     "bytes": 6241
     }
    ],
-   "hash": "86aab3dc57cc"
+   "hash": "6a07ca5985b9"
   },
   {
    "id": "kit.plan-trace",
    "kind": "component",
    "group": "Plan kit",
    "name": "Plan trace",
-   "summary": "A Trace button for a plan surface: Claude reads the photo under a level and returns dimensions, walls, doors, windows, stairs and room names, which become a calibrated, editable plan in one undoable step.",
+   "summary": "A Trace button for a plan surface: Claude reads the photo under a level and returns dimensions, walls, doors, windows, stairs and room names, checks its own trace drawn on the photo, and on Keep they become a calibrated, editable plan in one undoable step.",
    "tags": [
     "plan",
     "floorplan",
@@ -4339,7 +4339,7 @@
     "walls"
    ],
    "status": "new",
-   "version": "0.3.1",
+   "version": "0.4.0",
    "requires": [
     "kit.plan",
     "kit.plan-surface",
@@ -4348,7 +4348,9 @@
    "globals": [],
    "provides": [
     "Kit.planTrace.prompt",
+    "Kit.planTrace.review",
     "Kit.planTrace.build",
+    "Kit.planTrace.overlay",
     "Kit.planTrace.run",
     "Kit.planTrace.ask"
    ],
@@ -4357,11 +4359,11 @@
     {
      "path": "kit/plan/trace.js",
      "role": "script",
-     "sha256": "e8647f4938af1491bdafbe872b4bfd08ab7206695d1a193a0532000df2943b20",
-     "bytes": 13540
+     "sha256": "ec0fb4cc304a6bdff6a3c1330876290afc205f22c1ce78e5b2e813d5653a9cce",
+     "bytes": 20632
     }
    ],
-   "hash": "ccba9c930710"
+   "hash": "d252bc52abed"
   },
   {
    "id": "kit.plan-3d",

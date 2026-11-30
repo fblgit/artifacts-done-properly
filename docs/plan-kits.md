@@ -215,9 +215,11 @@ Kit.planSurface.tool({
   name: 'wall', label: 'Wall', key: 'W', icon,
   down(e, ctx) {}, move(e, ctx) {}, up(e, ctx) {}, cancel(ctx) {}
   // c {plan, levelId, s, world(e) -> [x, y] mm, snap(p, {from, skip}) -> p, px, svg, preview(node), ghost(map), apply(ops),
-  //    hit(p), selection(), select(ids), underlay(), ask(label, value), status(text), display()}
+  //    hit(p), selection(), select(ids), underlay(), ask(label, value, choices?), status(text), display()}
 });
 ```
+
+The surface's frame: a slim bar on top says where you are and how you look at it (levels as tabs, layer toggles, units, undo, zoom); a rail down the side holds what you do, grouped. A tool names its group (`group`: none for Select, `Draw` by default, `Measure`, `Photo`, or a new name, which gets its own heading after those); under 640 px the rail lies flat above the drawing.
 
 Layer, in `kit.plan-surface`: something drawn over the elements from the plan as it is now. Each gets a toggle on the bar:
 
@@ -289,10 +291,20 @@ sequenceDiagram
   T->>C: the photo and the prompt
   C-->>T: {dimensions, walls, labels}, coordinates 0 to 1000
   T->>T: build: scale per axis, square, weld, grid, drop bad entries
-  T->>P: apply([underlay H, walls, labels]), one undo step
+  loop once, then again on "Check again"
+    T->>T: overlay: the photo with the built trace drawn on it, walls numbered
+    T->>C: the photo, the drawn-on photo, the first answer, the review prompt
+    C-->>T: the corrected answer, complete
+    T->>T: build again
+    T->>S: preview over the photo, nothing written
+    S-->>U: Keep, Check again or Discard
+  end
+  T->>P: on Keep: apply([earlier trace removed, underlay H, walls, labels]), one undo step
   P-->>S: redraw
   S-->>U: the plan over the photo, to correct by dragging
 ```
+
+The second pass exists because a model placing coordinates on a photo cannot see where they land. The first live trace of a real photo (2026-11-30) showed it: the lines sat a little inside the printed walls all round and the outer wall was missing at one end, and nothing told the model. Now it is shown its own lines on the photo and asked to correct them before a person is asked anything. If that call fails, the first reading is offered and the status line says so. Discard writes nothing. A level traced before has that trace (elements with `props.from: "trace"`, and anything since hosted on its walls) removed in the same step as the new one is written, because a new trace sets the photo's scale and the old elements would no longer lie on it.
 
 The answer Claude is asked for, and `build` accepts. Coordinates run 0 to 1000 across the image, so a resize on the way changes nothing:
 
@@ -439,7 +451,7 @@ Where each stands (2026-11-30):
 | 4 | A dragged wall end was undone and redone, read back from the emulator's db | done, emulator |
 | 5 | An element of type `spaceship` drew as a placeholder and kept its props; a malformed one was left out | done, emulator |
 | 6 | `adp_catalog.py` passes, 149 entries; `tools/roundtrip.py` passes; `tests/test_plan_kit.py` passes | done |
-| 7 | The whole Trace path ran on the emulator with a stand-in answer in Claude's place: 6 walls, 2 doors, 1 window, 1 stair and 3 names landed on the photo. With Claude, on the published page, the first version traced a first-floor photo: every wall orthogonal and every room name found, with the scale read from both printed dimensions (the two axes agreed within 3 %). Seen on the published page, the traced walls lie on the photo's walls by eye and every closed room carries its area; no distance between them was measured. Doors, windows, stairs and furniture have not been traced by Claude yet | partial, live |
+| 7 | The whole Trace path ran on the emulator with a stand-in answer in Claude's place: 6 walls, 2 doors, 1 window, 1 stair and 3 names landed on the photo. With Claude, on the published page, the first version traced a first-floor photo: every wall orthogonal and every room name found, with the scale read from both printed dimensions (the two axes agreed within 3 %). Seen on the published page, the traced walls lie on the photo's walls by eye and every closed room carries its area; no distance between them was measured. The owner then ran Trace as built at version 10 on that photo: 32 walls, 10 doors, 5 windows, 1 stair and 10 names were written (read back from the db). It landed on top of the plan already there and moved the photo's scale, so two plans overlapped; drawn on the photo by `overlay`, the new lines sat inside the printed walls and the outer wall was short at one end. No furniture was traced | partial, live |
 | rooms | On the stand-in plan the table listed its two named rooms in m² and sq ft with a total, with the areas drawn in the rooms and wall lengths along the walls. A test checks a 10 × 6 m box split in two: 24 and 36 m² gross | done, emulator |
 | inspector | Selecting a door showed Width, From wall start and Swing; a table's width typed as 1400 and its colour set to blue were written and redrawn. A wall showed Length, Thickness and Height; 200 and 3000 typed were written (the far end moved along the wall). A door's position typed past its wall was refused with the allowed range | done, emulator |
 | furniture | The palette listed 38 items; a bed, a sofa, a table and a toilet were placed by click; R turned the last one to 90 (read from the db). A sofa turned a quarter was missed by a click along its old long side and taken by one along its new long side | done, emulator |
@@ -455,6 +467,8 @@ Where each stands (2026-11-30):
 | trace, as an agent | The session's Claude was shown a drawn test plan (two rooms, a door, two windows, a stair, a bed, a sofa, two printed dimensions) and answered `Kit.planTrace.prompt` by eye. `build` gave the 9000 × 6000 outline and the dividing wall exactly, the door within 15 mm, the windows within 25 mm, and both pieces within 50 mm of the drawing. Written to the test page, it drew over the drawing with its rooms' areas and stood in 3D. The model had drawn the plan it then read, so this shows the prompt, the payload and the build, not how well a real photo is read; the page's own call (the sample capability) was not used | done, agent path |
 | hip | On the test page a roof's form was set to hip through the db: the 3D view showed four slopes meeting at a short ridge. A test checks the ridge stops half the span short of each end. The form was not changed through the inspector's list | done, live (test page) |
 | published, version 7 | After the publish that carried the hip roofs and level buttons, the published plan showed its level as a button, its rooms' areas over the photo, and stood in 3D (46 walls, 10 rooms). View only; nothing written. Version 8 (the geometry check) drew the same plan | done, live |
+| trace, second pass | Built after that run. A test drives the button with stand-ins for Claude and the picture: the second call carries the photo and the drawn-on photo, Check again calls once more, Discard writes nothing, Keep writes, a later trace replaces the earlier one, and a failed check offers the first reading. On the emulator, with the real photo and a stand-in answer: the picture was made (the photo with numbered red walls; the faults above are plain in it), the preview drew over the photo, the db stayed unchanged through Check again, and Keep replaced 13 traced elements with 34. Claude's own second call has not run | unit and emulator |
+| tool rail | The bar was fourteen equal buttons wrapping onto two rows. Now levels are tabs in a slim top bar with layers, units, undo and zoom, and the tools sit in a rail down the side under Draw, Measure, Photo and File, each with its key. Seen on the emulator at 1280 px, dark and light themes; the narrow layout was not looked at | done, emulator |
 | two photos | A level draws every photo it has; Calibrate and Square up act on the photo under the first click (the first photo when none is). On the test page a level with two photos was calibrated by two clicks on the second: it resized, the first stayed; Square up then made its slanted rectangle a true 5 m by 4 m, again leaving the first. Trace reads the photo in the middle of the view (source only: running it needs the consent prompt) | done, live (test page) |
 
 Tests follow the repo rule: no more test lines than code lines, and the catalog's existing preview and sample harness before any new one.
@@ -467,6 +481,8 @@ Tests follow the repo rule: no more test lines than code lines, and the catalog'
 | Q2 | Three entries in slice one, or one? | Three: the split between core, surface and building types is the extension seam; one entry would let wall code leak into the core | yes, 2026-11-30 |
 | Q3 | Who may trace: the session agent only (slice one), or also the page (`sample`, slice 6)? | Session agent first: no extra capability, no consent prompt | reversed by the owner, 2026-11-30: the kit traces, through the page. `Kit.planTrace.ask` is the plug for any other agent |
 | Q4 | Wall corners: stroked centrelines with joins as a draw concern, or stored join geometry? | Stroked centrelines; nothing about joins is stored | yes, 2026-11-30 |
-| Q5 | Accuracy of an assisted trace from a phone photo | Unknown until slice one runs on the two test plans; guess 100 to 200 mm | open |
+| Q5 | Accuracy of an assisted trace from a phone photo | Unknown until slice one runs on the two test plans; guess 100 to 200 mm | open: the first full trace was visibly off (see criterion 7); the second pass has not run with Claude |
+| Q6 | Should a trace be written as soon as Claude answers? | Yes, with Undo | no, the owner, 2026-11-30: the model looks at the photo and its proposal together before it is done, and the person accepts or rejects a preview |
+| Q7 | The surface's bar | One wrapping row of buttons | redesigned at the owner's request, 2026-11-30: top bar and grouped tool rail |
 
 The test plans are private photos and stay out of the repository.

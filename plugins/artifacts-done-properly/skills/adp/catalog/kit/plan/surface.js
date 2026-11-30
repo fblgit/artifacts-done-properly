@@ -6,10 +6,10 @@
  * What it is: world millimetres to screen pixels (screen = k * world + offset), an HTML layer of underlay images under the SVG (each image carries its 3x3 H as a CSS matrix3d,
  * so a homography needs no change here), snapping (to ends, to the plan's axis, to a grid), selection, and a registry of tools. A tool turns pointer input into plan.apply(ops).
  * API:
- *   Kit.planSurface.tool({name, label, key, writes, hint, down(e, c), move(e, c), up(e, c), done(c), cancel(c)}) -> the tool, frozen; the same name replaces
+ *   Kit.planSurface.tool({name, label, key, group, writes, hint, down(e, c), move(e, c), up(e, c), done(c), cancel(c)}) -> the tool, frozen; the same name replaces
  *       c  {plan, levelId, s (the tool's own state, emptied on every switch), world(e) -> [x, y] mm, snap(p, {from, skip}) -> p, px(n) -> mm that n screen px cover,
  *           svg(tag, attrs, kids), preview(node | null), ghost(Map id -> body | null) (draw these bodies instead, nothing written), apply(ops) -> Promise | null (a refusal goes to the status line),
- *           hit(p) -> id | null, selection() -> [id], select(ids), underlay(p?) -> [id, body] | null (the photo under world point p, else the first), centre() -> the world point at the middle of the view, ask(label, value) -> Promise<string | null>, status(text), display()}
+ *           hit(p) -> id | null, selection() -> [id], select(ids), underlay(p?) -> [id, body] | null (the photo under world point p, else the first), centre() -> the world point at the middle of the view, ask(label, value, choices?) -> Promise<string | null> (a line of text, or with choices one button each and the one pressed), status(text), display()}
  *           also image(underlayBody) -> Promise<Blob> (the photo itself) and fit()
  *       down may return "pan" to hand the drag to the surface. writes: true hides the tool from a viewer who cannot write.
  *       A tool with run(c) is an action: its button calls run and the current tool stays (kit.plan-trace's Trace is one).
@@ -37,7 +37,7 @@
  * @kind      component
  * @group     Plan kit
  * @status    new
- * @version   0.4.2
+ * @version   0.5.0
  * @updated   2026-11-30
  * @summary   A pan and zoom drawing surface in millimetres over a photo underlay, with snapping, selection, undo and a registry of tools; Select, Calibrate and Measure built in.
  * @tags      plan, floorplan, surface, svg, zoom, pan, snap, underlay, calibrate, measure, tools
@@ -45,15 +45,15 @@
  * @files     kit/plan/surface.css
  * @provides  Kit.planSurface.tool, Kit.planSurface.tools, Kit.planSurface.layer, Kit.planSurface.layers, Kit.planSurface.panel, Kit.planSurface.panels, Kit.planSurface.mount
  * @config    Kit.planSurface.mount(box, opts) | plan (from Kit.plan.open), levelId, tools [names], assets (the capability or null), assetUrl(id), grid (mm); returns {setLevel, setTool, fit, destroy}
- * @config    Kit.planSurface.tool(def) | name, label, key, writes, hint, down, move, up, done, cancel (each gets (e, c)), or run(c) for an action
+ * @config    Kit.planSurface.tool(def) | name, label, key, group (its heading in the tool rail: "" for none, Draw by default, Measure, Photo, or a new one), writes, hint, down, move, up, done, cancel (each gets (e, c)), or run(c) for an action
  * @config    Kit.planSurface.layer(def) | name, label, on (default true), draw(c) -> SVG node or null
  * @config    Kit.planSurface.panel(def) | name, show(c) -> Node or null
- * @config    markup | div.kit-ps > div.kit-ps-bar + div.kit-ps-main (div.kit-ps-stage (div.kit-ps-under + svg.kit-ps-svg) + aside.kit-ps-side) + div.kit-ps-foot; give .kit-ps a height (--kit-ps-h, default 620px)
+ * @config    markup | div.kit-ps > div.kit-ps-bar (levels, layers, units, undo, zoom) + div.kit-ps-main (nav.kit-ps-rail (the tools, grouped) + div.kit-ps-stage (div.kit-ps-under + svg.kit-ps-svg) + aside.kit-ps-side) + div.kit-ps-foot; give .kit-ps a height (--kit-ps-h, default 620px)
  * @tokens    --bg --panel --sunk --ink --ink-2 --rule --accent --danger --f-ui --f-mono --kit-ps-h?
  * @globals   none
  * @db        note None of its own: it reads and writes through the plan it is given (kit.plan).
  * @related   kit.plan-building
- * @changed   Dimension lines that stay on the plan, Square up (calibration from four corners), levels as buttons, calibration of the photo that was clicked, and centre().
+ * @changed   Tools sit in a rail down the side, grouped (a tool's group); levels are tabs in a slim top bar with the view controls; ask() takes choices.
  */
 (function () {
 'use strict';
@@ -61,7 +61,7 @@ const Kit = window.Kit = window.Kit || { version: '0.1.0' };
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs, kids) => { const n = document.createElementNS(NS, tag); for (const k in attrs) if (attrs[k] != null) n.setAttribute(k, attrs[k]); if (kids) n.append(...kids); return n; };
 const el = (tag, cls, txt, attrs) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
-const tools = new Map(), layers = new Map(), panels = new Map();
+const tools = new Map(), layers = new Map(), panels = new Map(), GROUPS = ['', 'Draw', 'Measure', 'Photo'];      // the rail's groups in order; a tool names its own with group, any other name follows these
 const panel = def => { if (!def || !def.name || typeof def.show !== 'function') throw new TypeError('Kit.planSurface.panel needs a name and show(c)'); const x = Object.freeze({ ...def }); panels.set(x.name, x); return x; };
 const layer = def => { if (!def || !def.name || typeof def.draw !== 'function') throw new TypeError('Kit.planSurface.layer needs a name and draw(c)'); const l = Object.freeze({ label: def.name, on: true, ...def }); layers.set(l.name, l); return l; };
 const tool = def => { if (!def || !def.name) throw new TypeError('Kit.planSurface.tool needs a name'); const t = Object.freeze({ label: def.name, ...def }); tools.set(t.name, t); return t; };
@@ -72,11 +72,11 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
   const P = Kit.plan, G = P.geo, view = { k: 0.04, x: 40, y: 40 }, sel = new Set(), imgs = new Map();
   const hidden = new Set([...layers.values()].filter(l => !l.on).map(l => l.name));      // the layers this mount has switched off
   let level = levelId || null, cur = null, ghost = null, pan = null, space = false, raf = 0, asking = null, fitted = false;
-  const root = el('div', 'kit-ps', null, { tabindex: '0' }), bar = el('div', 'kit-ps-bar', null, { role: 'toolbar', 'aria-label': 'Plan tools' });
+  const root = el('div', 'kit-ps', null, { tabindex: '0' }), bar = el('div', 'kit-ps-bar', null, { role: 'toolbar', 'aria-label': 'Levels and view' }), rail = el('nav', 'kit-ps-rail', null, { 'aria-label': 'Plan tools' });
   const stage = el('div', 'kit-ps-stage'), under = el('div', 'kit-ps-under'), foot = el('div', 'kit-ps-foot'), main = el('div', 'kit-ps-main'), side = el('aside', 'kit-ps-side', null, { 'aria-label': 'Details' });
   const gEls = svg('g'), gLay = svg('g', { class: 'kit-ps-layers' }), gSel = svg('g'), gPre = svg('g'), world = svg('g', null, [gEls, gLay, gSel, gPre]), sv = svg('svg', { class: 'kit-ps-svg', role: 'img', 'aria-label': 'Plan' }, [world]);
   const statusEl = el('span', 'kit-ps-status'), bad = el('span', 'kit-ps-bad'), where = el('span', 'kit-ps-where'), askBox = el('form', 'kit-ps-ask'), empty = el('div', 'kit-ps-empty');
-  stage.append(under, sv, empty); foot.append(statusEl, askBox, bad, where); main.append(stage, side); root.append(bar, main, foot); box.append(root);
+  stage.append(under, sv, empty); foot.append(statusEl, askBox, bad, where); main.append(rail, stage, side); root.append(bar, main, foot); box.append(root);
 
   const px = n => n / view.k, display = () => (plan.doc || {}).display || 'm';
   const status = t => { statusEl.textContent = t || (cur && cur.hint) || ''; };
@@ -128,14 +128,15 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
     try { const p = plan.apply(ops); p.catch(e => status('Not saved: ' + ((e && e.code) || 'the write failed'))); return p; }
     catch (e) { if (!(e instanceof P.Refused)) throw e; status('Refused: ' + [...new Set(e.problems.map(x => x.code))].join(', ')); return null; }
   }
-  function ask(label, value) {
+  function ask(label, value, choices) {      // a line of text, or with choices one button each
     if (asking) asking(null);
     return new Promise(resolve => {
       const input = el('input', null, null, { type: 'text', 'aria-label': label }), ok = el('button', 'kit-ps-btn', 'OK', { type: 'submit' }), no = el('button', 'kit-ps-btn', 'Cancel', { type: 'button' });
       const end = v => { asking = null; askBox.replaceChildren(); askBox.onsubmit = null; root.focus(); resolve(v); };
-      input.value = value || ''; asking = end; askBox.replaceChildren(el('label', null, label), input, ok, no);
+      input.value = value || ''; asking = end;
+      askBox.replaceChildren(el('label', null, label), ...(choices ? choices.map((t, i) => { const b = el('button', i ? 'kit-ps-btn' : 'kit-ps-btn kit-ps-primary', t, { type: 'button' }); b.onclick = () => end(t); return b; }) : [input, ok, no]));
       askBox.onsubmit = e => { e.preventDefault(); end(input.value.trim() || null); }; no.onclick = () => end(null);
-      input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') end(null); }; setTimeout(() => input.focus(), 30);      // after the click that asked has finished taking the focus
+      input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') end(null); }; if (!choices) setTimeout(() => input.focus(), 30);      // after the click that asked has finished taking the focus
     });
   }
   const c = {
@@ -220,26 +221,30 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
       empty.replaceChildren(el('p', null, can ? 'No plan here yet.' : 'No plan here yet, and you cannot start one.'));
       if (can) empty.append(btn('Start a plan', 'Create the plan and its first level', () => apply([
         { op: 'add', in: 'plans', id: plan.id, data: { schema: 'plan/1', name: 'Plan', display: 'm', axis: 0, created: Date.now() } },
-        { op: 'add', in: 'levels', data: { name: 'Ground floor', order: 0, elevation: 0, height: 3000 } }])));
+        { op: 'add', in: 'levels', data: { name: 'Ground floor', order: 0, elevation: 0, height: 3000 } }]), { class: 'kit-ps-btn kit-ps-primary' }));
     }
     // up to six levels are buttons, one press each; more than that become a list
     let picks;
     if (lv.length > 6) { const pick = el('select', 'kit-ps-level', null, { 'aria-label': 'Level' }); for (const [id, l] of lv) { const o = el('option', null, l.name || id); o.value = id; o.selected = id === level; pick.append(o); } pick.onchange = () => setLevel(pick.value); picks = [pick]; }
-    else picks = lv.map(([id, l]) => btn(l.name || id, 'Level: ' + (l.name || id), () => setLevel(id), { 'aria-pressed': String(id === level) }));
+    else picks = lv.map(([id, l]) => btn(l.name || id, 'Level: ' + (l.name || id), () => setLevel(id), { class: 'kit-ps-btn kit-ps-tab', 'aria-pressed': String(id === level) }));
     const units = el('select', 'kit-ps-level', null, { 'aria-label': 'Units' });
     for (const [v, t] of [['m', 'm, m²'], ['mm', 'mm, m²'], ['ft-in', 'ft-in, sq ft']]) { const o = el('option', null, t); o.value = v; o.selected = v === display(); units.append(o); }
     units.disabled = !can; units.onchange = () => apply([{ op: 'update', in: 'plans', id: plan.id, patch: { display: units.value } }]);
-    const group = (...kids) => { const g = el('div', 'kit-ps-group'); g.append(...kids.filter(Boolean)); return g; };
+    const group = (...kids) => { kids = kids.filter(Boolean); if (!kids.length) return ''; const g = el('div', 'kit-ps-group'); g.append(...kids); return g; };
     const file = el('input', null, null, { type: 'file', accept: 'image/*', hidden: '' }); file.onchange = () => file.files[0] && addPhoto(file.files[0]);
-    const fade = el('input', 'kit-ps-fade', null, { type: 'range', min: '0', max: '1', step: '0.05', 'aria-label': 'Photo opacity' });
+    const fade = el('input', null, null, { type: 'range', min: '0', max: '1', step: '0.05', 'aria-label': 'Photo opacity' });
     if (u) { fade.value = u[1].opacity ?? 0.6; fade.oninput = () => { const im = imgs.get(u[0]); if (im) im.style.opacity = fade.value; }; fade.onchange = () => apply([{ op: 'update', in: 'underlays', id: u[0], patch: { opacity: +fade.value } }]); }
+    // the top bar is where you are and how you look at it; the rail down the side is what you do, in groups
     bar.replaceChildren(
-      group(...shown().map(t => btn(t.label, t.key ? `${t.label} (${t.key})` : t.label, () => t.run ? t.run(c) : setTool(t.name), t.run ? {} : { 'aria-pressed': String(t === cur) }))),
-      group(...picks, can && btn('+ Level', 'Add a level', async () => { const n = await ask('Level name', 'First floor'); if (n) apply([{ op: 'add', in: 'levels', data: { name: n, order: lv.length, elevation: 0, height: 3000 } }]); })),
-      group(can && assets && btn('Add photo', 'Put a photo of a plan under this level', () => file.click()), file, u && can && fade),
+      group(...picks, can && btn('+', 'Add a level', async () => { const n = await ask('Level name', 'First floor'); if (n) apply([{ op: 'add', in: 'levels', data: { name: n, order: lv.length, elevation: 0, height: 3000 } }]); })),
       group(...[...layers.values()].map(l => btn(l.label, 'Show or hide: ' + l.label, () => { if (!hidden.delete(l.name)) hidden.add(l.name); barKey = ''; draw(); }, { 'aria-pressed': String(!hidden.has(l.name)) })), units),
       group(can && btn('Undo', 'Undo (Cmd Z)', () => plan.undo()), can && btn('Redo', 'Redo (Cmd Shift Z)', () => plan.redo())),
       group(btn('−', 'Zoom out', () => zoom(1 / 1.25)), btn('Fit', 'Fit the plan (0)', fit), btn('+', 'Zoom in', () => zoom(1.25))));
+    const by = new Map(GROUPS.map(g => [g, []]));
+    for (const t of shown()) { const g = t.group == null ? 'Draw' : t.group; if (!by.has(g)) by.set(g, []); const b = btn(t.label, t.hint || t.label, () => t.run ? t.run(c) : setTool(t.name), { class: 'kit-ps-tool', 'aria-label': t.label, ...(t.run ? {} : { 'aria-pressed': String(t === cur) }) }); if (t.key) b.append(el('kbd', null, t.key)); by.get(g).push(b); }
+    if (can && assets) by.get('Photo').unshift(btn('Add photo', 'Put a photo of a plan under this level', () => file.click(), { class: 'kit-ps-tool' }), file);
+    if (u && can) { const row = el('label', 'kit-ps-fade', 'Fade'); row.append(fade); by.get('Photo').push(row); }
+    rail.replaceChildren(...[...by].filter(([, kids]) => kids.length).flatMap(([g, kids]) => [g && el('h4', null, g), ...kids]).filter(Boolean));
   }
   async function addPhoto(blob) {
     status('Uploading the photo…');
@@ -294,7 +299,7 @@ function mount(box, { plan, levelId, tools: names, assets = null, assetUrl = id 
 
 // ---------------------------------------------------------------- built-in tools
 tool({
-  name: 'select', label: 'Select', key: 'V', hint: 'Click an element to select it, drag to move it, drag an end to reshape it. Drag empty space to pan.',
+  name: 'select', label: 'Select', key: 'V', group: '', hint: 'Click an element to select it, drag to move it, drag an end to reshape it. Drag empty space to pan.',
   down(e, c) {
     const p = c.world(e), ids = c.selection(), one = ids.length === 1 && c.plan.els.get(ids[0]);
     if (one && one.geom.kind === 'segment') for (const end of ['a', 'b']) if (Kit.plan.geo.dist(p, one.geom[end]) < c.px(9)) { c.s = { end, id: ids[0], other: one.geom[end === 'a' ? 'b' : 'a'] }; return; }
@@ -323,7 +328,7 @@ tool({
 });
 
 tool({
-  name: 'calibrate', label: 'Calibrate', key: 'C', writes: true, hint: 'Click the two ends of a length printed on the photo, then type that length.',
+  name: 'calibrate', label: 'Calibrate', key: 'C', group: 'Photo', writes: true, hint: 'Click the two ends of a length printed on the photo, then type that length.',
   async down(e, c) {
     const s = c.s, u = c.underlay((s.pts || [])[0] || c.world(e)), H = Kit.plan.geo.H; if (!u) return c.status('Add a photo first.');
     (s.pts = s.pts || []).push(c.world(e)); if (s.pts.length < 2) return;
@@ -339,7 +344,7 @@ tool({
 });
 
 tool({
-  name: 'measure', label: 'Measure', key: 'M', hint: 'Click points to measure a length; three or more also give the area. Enter or double-click ends.',
+  name: 'measure', label: 'Measure', key: 'M', group: 'Measure', hint: 'Click points to measure a length; three or more also give the area. Enter or double-click ends.',
   down(e, c) { const s = c.s; if (s.done || !s.pts) { s.pts = []; s.done = false; } const p = c.snap(c.world(e)); s.pts.push(p); this.show(c, p); },
   move(e, c) { if (c.s.pts && !c.s.done) this.show(c, c.snap(c.world(e))); },
   done(c) { if (c.s.pts) { c.s.done = true; this.show(c); } },
@@ -365,7 +370,7 @@ tool({
 });
 
 tool({
-  name: 'square', label: 'Square up', key: 'Q', writes: true, hint: 'Click the four corners of a rectangle whose size you know, going round it, then type its width and height. A slanted photo is squared up.',
+  name: 'square', label: 'Square up', key: 'Q', group: 'Photo', writes: true, hint: 'Click the four corners of a rectangle whose size you know, going round it, then type its width and height. A slanted photo is squared up.',
   async down(e, c) {
     const s = c.s, u = c.underlay((s.pts || [])[0] || c.world(e)), G = Kit.plan.geo; if (!u) return c.status('Add a photo first.');
     (s.pts = s.pts || []).push(c.world(e)); this.show(c); if (s.pts.length < 4) return;
@@ -394,7 +399,7 @@ Kit.plan.type({
   }
 });
 tool({
-  name: 'dimension', label: 'Dimension', key: 'I', writes: true, hint: 'Click the two ends of a length to keep its dimension on the plan.',
+  name: 'dimension', label: 'Dimension', key: 'I', group: 'Measure', writes: true, hint: 'Click the two ends of a length to keep its dimension on the plan.',
   down(e, c) {
     const s = c.s, p = c.snap(c.world(e), { from: s.from }); if (!s.from) { s.from = p; return; }
     c.s = {}; c.preview(null); if (Kit.plan.geo.dist(s.from, p) > 1) c.apply([{ op: 'add', data: { type: 'dimension', levelId: c.levelId, geom: { kind: 'segment', a: s.from, b: p }, props: {}, host: null, z: 2 } }]);
