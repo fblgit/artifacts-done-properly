@@ -1,0 +1,12 @@
+/* part:page.style.kit.plan-areas */
+/* kit.plan-areas: .kit-pa > table.kit-pa-table (th, td, td.num, tr.total) + p.kit-pa-note, or p.kit-pa-empty. On the surface: g.kit-pa-areas text and g.kit-pa-lengths text. */
+.kit-pa { font: 14px/1.45 var(--f-ui); color: var(--ink); overflow-x: auto; }
+.kit-pa-table { border-collapse: collapse; width: 100%; max-width: 640px; }
+.kit-pa-table th, .kit-pa-table td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--rule); }
+.kit-pa-table th { color: var(--ink-2); font-weight: 600; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
+.kit-pa-table .num { text-align: right; font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.kit-pa-table tr.total td { font-weight: 700; border-bottom: 2px solid var(--rule); }
+.kit-pa-note, .kit-pa-empty { margin: 8px 0 0; color: var(--ink-2); font-size: 13px; }
+.kit-pa-areas text { fill: var(--accent); font-family: var(--f-mono); font-weight: 600; paint-order: stroke; stroke: var(--panel); stroke-width: 0.2em; }
+.kit-pa-lengths text { fill: var(--ink-2); font-family: var(--f-mono); paint-order: stroke; stroke: var(--panel); stroke-width: 0.2em; }
+/* /part:page.style.kit.plan-areas */
